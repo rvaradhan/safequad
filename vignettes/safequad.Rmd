@@ -1,0 +1,943 @@
+---
+title: "Reliable Quadrature Using `safequad`"
+author: "Ravi Varadhan"
+date: "December 24, 2026"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    fig_caption: true
+    math_method: mathml
+vignette: >
+  %\VignetteIndexEntry{Reliable Quadrature Using safequad}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+has.cubature <- requireNamespace("cubature", quietly = TRUE)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = has.cubature,
+                      dpi = 110, fig.align = "center", out.width = "100%")
+library(safequad)
+## the title has code font, which the index entry cannot have
+options(rmarkdown.html_vignette.check_title = FALSE)
+```
+
+```{r no-cubature, echo = FALSE, eval = !has.cubature, results = "asis"}
+cat("The package cubature is not installed, so this vignette could not be computed.")
+knitr::knit_exit()
+```
+
+# Introduction
+
+The function `integrate()` in R is based on QUADPACK (Piessens et al., 1983). It is
+fast, it needs few evaluations of the integrand, and it is accurate for most of the
+integrals that we meet in statistics. The package `cubature` (Narasimhan et al., 2025)
+provides adaptive integration in one or more dimensions, and it is the natural choice
+when there are several variables or when the integrand is a vector.
+
+However, any numerical integration routine sees the integrand only at a finite number
+of points. When the routine misses an important feature of the integrand, the answer
+can be wrong, and the routine cannot always tell us that it is wrong. Here is a simple
+example, which is also given in the help page of `integrate()`. The exact value of the
+integral is 0.5.
+
+```{r first-example}
+integrate(dnorm, 0, 20000)
+safequad1d(dnorm, 0, 20000)
+```
+
+The value from `integrate()` is wrong, and its error bound is 0. We call such a result
+*silently wrong*: the routine reports success, but the value is far from the truth. The
+aim of `safequad` is to make silently wrong results less common. It is safer than
+`integrate()` because it looks harder: it uses extra points to search for narrow peaks,
+jumps and other trouble spots before it reports success. For likelihoods and posterior
+densities, the integrand can also be given on the log scale. In this case, `safequad` first
+finds the modes and then returns the logarithm of the integral.
+
+We tested `integrate()`, `hcubature()` from the package `cubature`, and `safequad` on 16,400
+one-dimensional integrals with known answers, which we also used to develop the package. We
+asked how often a routine reported success although the actual error was more than 10 times
+larger than the reported error. This happened in 2.6% of the results with `integrate()`, in
+4.7% with `hcubature()`, and in 0.02% with `safequad`. The relative error was larger than 1%
+in 1.2% of the results with `integrate()` and in 2.0% with `hcubature()`, whereas all of the
+`safequad` results were accurate to at least 7 digits. `safequad` can also fail, for example
+when a peak is extremely narrow, but it is much less likely to do so.
+
+We ask five questions in this vignette. How often is a narrow peak missed without a
+warning? How well does the error estimate describe the actual error? Are divergent
+integrals recognized? Can we compute the marginal likelihood of a large sample, along with
+an error estimate, when the likelihood itself is too small to be represented in double
+precision? What does the additional protection cost? We designed `safequad` with
+these questions in mind.
+
+# How the routines are compared
+
+We use three routines in one dimension: `integrate()`, `hcubature()` from `cubature`,
+and `safequad1d()` from `safequad`. In two dimensions we use nested calls of `integrate()`,
+`hcubature()`, `cuhre()`, which is also in `cubature`, and `safequad2d()`. The routine
+`hcubature()` divides the region adaptively. In one dimension it uses a Gauss-Kronrod rule
+with 15 points, and in more dimensions it uses the rule of Genz and Malik (1980). The
+routine `cuhre()` is part of the Cuba library (Hahn, 2005). The package
+`cubature` also has `pcubature()`, which is intended for smooth integrands. We do not
+include it because many of our examples are not smooth. The package `pracma` (Borchers,
+2025) also has several quadrature routines. We do not include them because its
+main function, `integral()`, returns only the value of the integral, without an error
+estimate. Some of its other routines, such as `quadinf()`, do provide an error estimate.
+
+All routines are asked for a relative error of 1e-8, which is the default of
+`safequad1d()`. The defaults of `integrate()` and `cubature` are less strict, so this choice
+gives them more evaluations than they would use by default. We say that a result is *OK*
+if the routine reports success. For `hcubature()` and `cuhre()` we also require that the
+reported error is within the requested tolerance, because `hcubature()` does not set its
+return code when it reaches the limit on the number of evaluations. We call a result
+*flagged* if it is not OK. The functions that call the three
+one-dimensional routines are in the list `routines`. All of the code for the comparisons is in the file
+`system.file("doc", "safequad.R", package = "safequad")`.
+
+```{r settings}
+rel.tol <- 1e-8
+max.eval <- 1e6
+```
+
+```{r wrappers, echo = FALSE}
+summarize <- function(value, error, ok, n) {
+  c(value = value, error = error, ok = ok, n = n)
+}
+failed <- function(e) summarize(NaN, NaN, FALSE, NA)
+
+run.integrate <- function(f, lower, upper) {
+  n <- 0
+  g <- function(x) {
+    n <<- n + length(x)
+    f(x)
+  }
+  tryCatch({
+    r <- integrate(g, lower, upper, rel.tol = rel.tol, abs.tol = 0,
+                   subdivisions = 1000L, stop.on.error = FALSE)
+    summarize(r$value, r$abs.error, r$message == "OK", n)
+  }, error = failed)
+}
+
+run.cubature <- function(f, lower, upper, method) {
+  tiny <- 1e-300
+  batch <- 1024L
+  slack <- 1.0001
+  tryCatch({
+    r <- cubature::cubintegrate(f, lower, upper, method = method, relTol = rel.tol,
+                                absTol = tiny, maxEval = max.eval, nVec = batch)
+    ok <- r$returnCode == 0 && is.finite(r$integral) &&
+      r$error <= slack * rel.tol * abs(r$integral)
+    summarize(r$integral, r$error, ok, r$neval)
+  }, error = failed)
+}
+
+run.hcubature <- function(f, lower, upper) {
+  g <- function(x) matrix(f(x[1, ]), nrow = 1)
+  run.cubature(g, lower, upper, "hcubature")
+}
+
+run.safequad1d <- function(f, lower, upper) {
+  r <- safequad1d(f, lower, upper, rel.tol = rel.tol, stop.on.error = FALSE)
+  summarize(r$value, r$abs.error, r$message == "OK", r$evaluations)
+}
+
+routines <- list("integrate()" = run.integrate, "hcubature()" = run.hcubature,
+                 "safequad1d()" = run.safequad1d)
+```
+
+# Narrow peaks
+
+## A marginal likelihood
+
+Let us suppose that $y$ events are observed among $n$ subjects, and that the event
+probability $p$ has a uniform prior on $(0, 1)$. The marginal likelihood is
+$$
+\int_0^1 \binom{n}{y} p^y (1 - p)^{n - y} \, dp = \frac{1}{n + 1},
+$$
+so the exact value is known for any $y$. The integrand is a single peak whose width is
+proportional to $1 / \sqrt{n}$. Here are the three results for a very large
+sample with $n = 10^7$ and $y = 4{,}123{,}456$.
+
+```{r binomial-one}
+n.subjects <- 1e7
+n.events <- 4123456
+likelihood <- function(p) dbinom(n.events, n.subjects, p)
+result <- sapply(routines, function(r) r(likelihood, 0, 1))
+rbind(result, relative.error = abs(result["value", ] * (n.subjects + 1) - 1))
+```
+
+The first two routines did not see the peak at all. They evaluated the likelihood at 21
+and 15 points, found it to be 0 at every point, and returned 0 with an error of 0. Because
+`safequad1d()` starts with more points and searches again when it finds nothing but zeros, it
+finds the peak.
+
+The left panel of Figure 1 shows how often the routines are silently wrong when $y$ is
+chosen at random. Both `integrate()` and `hcubature()` start to fail at
+about $n = 10^5$. They fail for more than two thirds of the event counts at $n = 10^6$ and
+for almost all of them at $n = 10^7$. We did not see a failure of `safequad1d()` in this
+example.
+
+## A narrow peak on a visible background
+
+The previous example is an easy one for `safequad1d()`, because an integrand that is 0 at all
+points is an obvious warning sign. It is more difficult to notice a narrow peak when the
+rest of the integrand is visible. The right panel of Figure 1 shows the results for an
+equal mixture of a beta(2, 2) density and a normal density with a random mean and a
+small standard deviation. The exact value of the integral is 1, and a routine that misses
+the peak returns 0.5.
+
+```{r peak-simulation, echo = FALSE}
+set.seed(20261224)
+n.random <- 200
+wrong <- 0.01
+silent <- function(result, truth) {
+  result[["ok"]] == 1 && !(abs(result[["value"]] / truth - 1) <= wrong)
+}
+percent.silent <- function(problems) {
+  sapply(routines, function(r) {
+    100 * mean(sapply(problems, function(p) silent(r(p$f, 0, 1), p$truth)))
+  })
+}
+binomial.problem <- function(n) {
+  y <- round(n * runif(1, 0.02, 0.98))
+  list(f = function(p) dbinom(y, n, p), truth = 1 / (n + 1))
+}
+mixture.problem <- function(s) {
+  m <- runif(1, 0.05, 0.95)
+  list(f = function(x) (dbeta(x, 2, 2) + dnorm(x, m, s)) / 2, truth = 1)
+}
+sizes <- round(10^seq(3, 9, by = 0.5))
+widths <- 10^seq(-2, -5, by = -0.25)
+missed.binomial <- sapply(sizes, function(n) {
+  percent.silent(replicate(n.random, binomial.problem(n), simplify = FALSE))
+})
+missed.mixture <- sapply(widths, function(s) {
+  percent.silent(replicate(n.random, mixture.problem(s), simplify = FALSE))
+})
+```
+
+```{r figure-one, echo = FALSE, fig.width = 7.2, fig.height = 3.7}
+#| fig.cap = "**Figure 1.** Percentage of integrals for which the routine reported success although the relative error was larger than 1%. Left: marginal likelihood of a binomial observation with a uniform prior, for 200 random event counts at each sample size. Right: equal mixture of a beta(2, 2) density and a normal density on (0, 1), for 200 random means at each standard deviation (sd). The requested relative error was 1e-8 for all routines."
+color <- c("#D55E00", "#0072B2", "#000000")
+symbol <- c(17, 15, 19)
+type <- c(2, 3, 1)
+panel <- function(x, y, xlab, ylab, at, labels, xlim) {
+  matplot(x, t(y), log = "x", type = "o", col = color, pch = symbol, lty = type,
+          lwd = 1.6, cex = 0.8, xlim = xlim, ylim = c(0, 100), xlab = xlab,
+          ylab = ylab, axes = FALSE)
+  axis(1, at = at, labels = labels)
+  axis(2, las = 1)
+  box(bty = "l")
+}
+layout(matrix(c(1, 2, 3, 3), 2, byrow = TRUE), heights = c(1, 0.14))
+par(mar = c(4, 4.2, 1.2, 0.8), mgp = c(2.6, 0.7, 0), tcl = -0.3)
+panel(sizes, missed.binomial, "Sample size n", "Silently wrong (%)", 10^(3:9),
+      parse(text = paste0("10^", 3:9)), range(sizes))
+panel(widths, missed.mixture, "sd of the peak (narrower to the right)",
+      "Silently wrong (%)", 10^(-2:-5), parse(text = paste0("10^", -2:-5)),
+      rev(range(widths)))
+par(mar = c(0, 0, 0, 0))
+plot.new()
+legend("center", names(routines), col = color, pch = symbol, lty = type, lwd = 1.6,
+       horiz = TRUE, bty = "n", text.width = 0.15)
+```
+
+```{r figure-one-numbers, include = FALSE}
+at.width <- function(s) missed.mixture[, which.min(abs(log(widths / s)))]
+```
+
+At a standard deviation of 1/1000 of the range, `integrate()` and `hcubature()` were
+silently wrong in `r round(at.width(1e-3)[1])`% and `r round(at.width(1e-3)[2])`% of the
+integrals, compared with `r round(at.width(1e-3)[3])`% for `safequad1d()`. However, `safequad1d()`
+also starts to miss peaks when their standard deviation is smaller than 1/1000 of the
+range. It missed `r round(at.width(10^-3.5)[3])`% of them at about 1/3000 and
+`r round(at.width(1e-4)[3])`% at 1/10000. The protection is better but it is limited, and we return
+to this limitation below.
+
+# Error estimates
+
+An error estimate is useful only if it says something about the actual error. We
+generated random integrals with known exact values from four families: (a) an equal
+mixture of two normal densities on $(0, 1)$, which is smooth; (b) the expected value of
+$\max(Z - k, 0)$ for a standard normal variable $Z$, which has a kink at $k$; (c) the
+probability $P(Z > k)$, computed with an indicator function that jumps at $k$; and (d) a
+beta density without its constant, which has a singularity at 0. Figure 2 plots the
+reported error against the actual error, both relative to the exact value.
+
+```{r error-simulation, echo = FALSE}
+set.seed(5)
+n.family <- 60
+rounding <- .Machine$double.eps / 2
+log.uniform <- function(low, high) exp(runif(1, log(low), log(high)))
+families <- list(
+  "smooth" = function() {
+    m <- runif(2, 0.1, 0.9)
+    s <- c(log.uniform(0.02, 0.2), log.uniform(0.02, 0.2))
+    list(f = function(x) (dnorm(x, m[1], s[1]) + dnorm(x, m[2], s[2])) / 2,
+         lower = 0, upper = 1, truth = mean(pnorm(1, m, s) - pnorm(0, m, s)))
+  },
+  "kink" = function() {
+    k <- runif(1, -1.5, 1.5)
+    list(f = function(x) pmax(x - k, 0) * dnorm(x), lower = -Inf, upper = Inf,
+         truth = dnorm(k) - k * pnorm(-k))
+  },
+  "jump" = function() {
+    k <- runif(1, -2, 2)
+    list(f = function(x) (x > k) * dnorm(x), lower = -Inf, upper = Inf,
+         truth = pnorm(-k))
+  },
+  "singularity" = function() {
+    a <- runif(1, 0.2, 0.9)
+    b <- runif(1, 1, 4)
+    list(f = function(x) x^(a - 1) * (1 - x)^(b - 1), lower = 0, upper = 1,
+         truth = beta(a, b))
+  }
+)
+problems <- lapply(families, function(make) {
+  replicate(n.family, make(), simplify = FALSE)
+})
+errors <- lapply(routines, function(r) {
+  do.call(rbind, lapply(names(problems), function(family) {
+    z <- t(sapply(problems[[family]], function(p) {
+      s <- r(p$f, p$lower, p$upper)
+      c(actual = max(abs(s[["value"]] / p$truth - 1), rounding),
+        reported = max(s[["error"]] / p$truth, rounding), ok = s[["ok"]])
+    }))
+    data.frame(family = family, z)
+  }))
+})
+too.small <- sapply(errors, function(e) {
+  tapply(e$ok == 1 & e$actual > e$reported, e$family, function(z) 100 * mean(z))
+})
+worst <- sapply(errors, function(e) {
+  tapply(ifelse(e$ok == 1, e$actual, 0), e$family, max)
+})
+```
+
+```{r figure-two, echo = FALSE, fig.width = 7.2, fig.height = 3.4}
+#| fig.cap = "**Figure 2.** Reported error against actual error, both relative to the exact value, for 60 random integrals from each of four families: a smooth mixture of two normal densities, an integrand with a kink, one with a jump, and one with a singularity at an end of the range. Only results that the routine reported as successful are shown. On the diagonal line, the reported error equals the actual error. Below the line, the reported error is too small. Actual errors smaller than rounding error are shown at 1.1e-16, so a perfect routine would have all of its points in the lower left corner. The dashed line is the requested relative error of 1e-8."
+family.color <- c("smooth" = "#0072B2", "kink" = "#E69F00", "jump" = "#D55E00",
+                  "singularity" = "#009E73")
+family.symbol <- c("smooth" = 1, "kink" = 2, "jump" = 4, "singularity" = 0)
+limits <- c(5e-17, 1e-2)
+ticks <- 10^c(-15, -11, -7, -3)
+layout(matrix(c(1, 2, 3, 4, 4, 4), 2, byrow = TRUE), heights = c(1, 0.15))
+for (name in names(errors)) {
+  par(mar = c(4, 5, 2, 0.6), mgp = c(3, 0.6, 0), tcl = -0.3)
+  e <- errors[[name]]
+  e <- e[e$ok == 1, ]
+  plot(e$actual, e$reported, log = "xy", xlim = limits, ylim = limits, axes = FALSE,
+       xlab = "Actual relative error", ylab = "",
+       col = family.color[e$family], pch = family.symbol[e$family], cex = 0.9)
+  abline(0, 1, col = "grey40")
+  abline(h = rel.tol, col = "grey40", lty = 2)
+  axis(1, at = ticks, labels = parse(text = paste0("10^", log10(ticks))))
+  axis(2, at = ticks, labels = parse(text = paste0("10^", log10(ticks))), las = 1)
+  box(bty = "l")
+  title(ylab = "Reported relative error", mgp = c(3.6, 0.6, 0))
+  title(name, adj = 0, font.main = 1, cex.main = 1.1)
+}
+par(mar = c(0, 0, 0, 0))
+plot.new()
+legend("center", names(families), col = family.color, pch = family.symbol,
+       horiz = TRUE, bty = "n", cex = 1.1)
+```
+
+All three routines reported success for all of these integrals. For smooth integrands, the
+errors reported by `integrate()` and `hcubature()` are several orders of magnitude larger
+than the actual errors. Such an estimate is safe, but it does not tell us how accurate the
+result is. For integrands with a jump, the reported error can be too small: this happened
+in `r round(too.small["jump", 1])`% of the results of `integrate()` and in
+`r round(too.small["jump", 2])`% of those of `hcubature()`. The largest actual errors were
+`r format(max(worst[, 1]), digits = 1)` for `integrate()` and
+`r format(max(worst[, 2]), digits = 1)` for `hcubature()`, although both routines reported
+an error below 1e-8.
+
+The actual error of `safequad1d()` was smaller than 1e-15 for all of the integrals, so all of
+its results lie at the left edge of the figure. The reason is that `safequad1d()` locates the
+kink or the jump and splits the range there, whereas the other two routines divide the
+range repeatedly at points that do not coincide with the kink or the jump. The reported
+error of `safequad1d()` was never too small in this example.
+
+If the reported error were equal to the actual error, the results of `safequad1d()` would all
+be in the lower left corner, where the diagonal line begins. The integrands with a
+singularity and most of the smooth ones are close to this corner. For a kink or a jump on
+the real line, however, the reported error is often larger than the actual error by several
+orders of magnitude. The rule that is used for these integrals converges very fast: when the
+step is halved, the number of correct digits increases by a large factor. The reported error is based
+mainly on the previous steps, so it describes an accuracy that the result has
+already surpassed. A smaller tolerance leads to one more step, which confirms the accuracy
+of the result.
+
+```{r confirm}
+call.value <- function(x) pmax(x - 0.37, 0) * dnorm(x)
+exact <- dnorm(0.37) - 0.37 * pnorm(-0.37)
+tolerances <- c(1e-2, 1e-8, 1e-12)
+t(sapply(tolerances, function(tol) {
+  r <- safequad1d(call.value, -Inf, Inf, rel.tol = tol)
+  c(tolerance = tol, actual = abs(r$value - exact), reported = r$abs.error,
+    evaluations = r$evaluations)
+}))
+```
+
+The 16,400 integrals that we mentioned in the introduction are random integrals from 82
+families, and all three routines were asked for a relative error of 1e-8. Among the results
+reported as successful, the reported error was too small in 0.2% for `safequad1d()` and in
+5% for both `integrate()` and `hcubature()`. The reported error was larger than the actual
+error by a median factor of about 40 for `safequad1d()`, 2400 for `integrate()` and 3300 for
+`hcubature()`. The reported error of `safequad1d()` should therefore be regarded as a cautious
+estimate of the actual error.
+
+# Divergent integrals
+
+An integral that does not exist has no correct value, so the only correct answer is a
+warning. The most troublesome cases are those in which two divergent halves cancel. The
+mean of a Cauchy distribution is the best-known example.
+
+```{r cauchy}
+cauchy.mean <- function(x) x * dcauchy(x, location = 1)
+integrate(cauchy.mean, -Inf, Inf)
+safequad1d(cauchy.mean, -Inf, Inf, stop.on.error = FALSE)
+```
+
+The value 1 is the center of the distribution, which seems plausible, but the mean does
+not exist. Table 1 shows the results for this integral and for five others that diverge.
+
+```{r divergence-table, echo = FALSE}
+divergent <- list(
+  "Mean of a Cauchy(1, 1) distribution" = list(cauchy.mean, -Inf, Inf),
+  "Variance of a t distribution with 2 df" = list(function(x) x^2 * dt(x, 2), -Inf, Inf),
+  "1 / (x - 0.3) on (0, 1)" = list(function(x) 1 / (x - 0.3), 0, 1),
+  "1 / x on (0, 1)" = list(function(x) 1 / x, 0, 1),
+  "x^(-1.5) on (0, 1)" = list(function(x) x^-1.5, 0, 1),
+  "1 / (1 + x) on (0, Inf)" = list(function(x) 1 / (1 + x), 0, Inf)
+)
+cell <- function(r) {
+  value <- if (is.nan(r[["value"]])) "no value" else format(r[["value"]], digits = 3)
+  paste0(value, if (r[["ok"]] == 1) " (**OK**)" else " (flagged)")
+}
+divergence <- t(sapply(divergent, function(p) {
+  sapply(routines, function(r) cell(r(p[[1]], p[[2]], p[[3]])))
+}))
+knitr::kable(divergence, caption = "**Table 1.** Results for six integrals that diverge. A result marked OK was reported as successful, which is wrong for a divergent integral. A flagged result came with an error or a warning.")
+```
+
+The function `integrate()` flags `r sum(grepl("flagged", divergence[, 1]))` of the 6
+integrals, but it accepts the mean of the Cauchy distribution. The routine `hcubature()` flags
+`r sum(grepl("flagged", divergence[, 2]))` of them. In contrast,
+`safequad1d()` examines each end of the range and each side of a singularity separately. It
+reports that the integral is probably divergent, and it returns `Inf` when the divergent
+parts have the same sign.
+
+# Two dimensions
+
+The package `cubature` can integrate over rectangles in any number of dimensions, whereas
+`safequad` is limited to two. Here is an example that shows why a separate routine for
+two dimensions can be useful. The integrand is the density of a standard bivariate normal
+distribution with correlation 0.99, and the integral over the square $(-8, 8)^2$ is 1 to
+about 15 digits.
+
+```{r correlated}
+rho <- 0.99
+bivariate <- function(x, y) {
+  exp(-(x^2 - 2 * rho * x * y + y^2) / (2 * (1 - rho^2))) / (2 * pi * sqrt(1 - rho^2))
+}
+square <- c(-8, 8)
+r <- cubature::hcubature(function(x) bivariate(x[1], x[2]), c(-8, -8), c(8, 8),
+                         tol = rel.tol)
+c(value = r$integral, reported.error = r$error, code = r$returnCode)
+safequad2d(bivariate, square, square)
+```
+
+The value from `hcubature()` is `r format(r$integral, digits = 3)`, although the routine
+reported success with an error of `r format(r$error, digits = 1)`. The density is
+concentrated in a thin ridge along the diagonal. In some of the subregions, all or nearly
+all of the points used by `hcubature()` lie off the ridge, so the estimated error of these
+subregions is almost 0 and they are not divided further. The routine `cuhre()` does not
+have this problem here, as Table 2 shows.
+
+Table 2 has further examples. For `integrate()`, we nest two calls and use a relative
+tolerance of 1e-10 for the inner integral. The region of the Dirichlet example is a
+triangle; `safequad2d()` accepts limits of $y$ that depend on $x$, and for `cubature` we
+transformed the triangle to a square.
+
+```{r two-dimensions, echo = FALSE}
+inner.tol <- 1e-10
+in.triangle <- function(x) c(0, 1 - x)
+
+run.nested <- function(f, xlim, ylim) {
+  n <- 0
+  limits <- if (is.function(ylim)) ylim else function(x) ylim
+  inner <- function(x) {
+    lim <- limits(x)
+    g <- function(y) {
+      n <<- n + length(y)
+      f(rep(x, length(y)), y)
+    }
+    integrate(g, lim[1], lim[2], rel.tol = inner.tol, abs.tol = 0,
+              subdivisions = 1000L)$value
+  }
+  tryCatch({
+    r <- integrate(function(x) vapply(x, inner, 0), xlim[1], xlim[2],
+                   rel.tol = rel.tol, abs.tol = 0, subdivisions = 1000L)
+    summarize(r$value, r$abs.error, TRUE, n)
+  }, error = failed)
+}
+
+run.cubature2 <- function(method) {
+  function(f, xlim, ylim) {
+    if (is.function(ylim)) {
+      g <- function(u) {
+        lim <- vapply(u[1, ], ylim, numeric(2))
+        len <- lim[2, ] - lim[1, ]
+        matrix(f(u[1, ], lim[1, ] + len * u[2, ]) * len, nrow = 1)
+      }
+      run.cubature(g, c(xlim[1], 0), c(xlim[2], 1), method)
+    } else {
+      g <- function(u) matrix(f(u[1, ], u[2, ]), nrow = 1)
+      run.cubature(g, c(xlim[1], ylim[1]), c(xlim[2], ylim[2]), method)
+    }
+  }
+}
+
+run.safequad2d <- function(f, xlim, ylim) {
+  r <- safequad2d(f, xlim, ylim, rel.tol = rel.tol, stop.on.error = FALSE)
+  summarize(r$value, r$abs.error, r$message == "OK", r$evaluations)
+}
+
+routines2 <- list("nested integrate()" = run.nested,
+                  "hcubature()" = run.cubature2("hcubature"),
+                  "cuhre()" = run.cubature2("cuhre"), "safequad2d()" = run.safequad2d)
+unit <- c(0, 1)
+plane <- c(-Inf, Inf)
+half <- c(0, Inf)
+peak.sd <- 0.002
+problems2 <- list(
+  "exp(xy) on the unit square" =
+    list(function(x, y) exp(x * y), unit, unit, 1.3179021514544038),
+  "Dirichlet(2, 1.5, 2) kernel on a triangle" =
+    list(function(x, y) x * sqrt(y) * (1 - x - y), unit, in.triangle,
+         gamma(2) * gamma(1.5) * gamma(2) / gamma(5.5)),
+  "Bivariate normal, correlation 0.99, first quadrant" =
+    list(bivariate, half, half, 0.25 + asin(rho) / (2 * pi)),
+  "Bivariate normal, correlation 0.99, centered at (100, -50)" =
+    list(function(x, y) bivariate(x - 100, y + 50), plane, plane, 1),
+  "P(X < Y) for two normals, with an indicator" =
+    list(function(x, y) (x < y) * dnorm(x) * dnorm(y, 1), plane, plane,
+         pnorm(1 / sqrt(2))),
+  "Mean of |X - Y| for two normals" =
+    list(function(x, y) abs(x - y) * dnorm(x) * dnorm(y), plane, plane, 2 / sqrt(pi)),
+  "1 / sqrt(x^2 + y^2) on the unit square" =
+    list(function(x, y) 1 / sqrt(x^2 + y^2), unit, unit, 2 * log(1 + sqrt(2))),
+  "1 + normal peak with sd 0.002 on the unit square" =
+    list(function(x, y) 1 + dnorm(x, 0.3137, peak.sd) * dnorm(y, 0.7219, peak.sd),
+         unit, unit, 2)
+)
+results2 <- lapply(problems2, function(p) {
+  lapply(routines2, function(r) {
+    seconds <- system.time(s <- r(p[[1]], p[[2]], p[[3]]))[["elapsed"]]
+    c(s, relative = abs(s[["value"]] / p[[4]] - 1), seconds = seconds)
+  })
+})
+severe <- 1e-6
+accuracy <- t(sapply(results2, function(row) {
+  sapply(row, function(s) {
+    if (is.nan(s[["value"]])) return("failed (flagged)")
+    e <- format(max(s[["relative"]], rounding), digits = 1, scientific = TRUE)
+    if (s[["ok"]] == 0) return(paste(e, "(flagged)"))
+    if (s[["relative"]] > severe) paste0("**", e, "**") else e
+  })
+}))
+knitr::kable(accuracy, caption = "**Table 2.** Actual relative errors for eight integrals in two dimensions. The requested relative error was 1e-8, with at most one million evaluations for hcubature() and cuhre(). Bold: the relative error is larger than 1e-6 although the routine reported success. Flagged: the routine did not report success. Errors smaller than rounding error are shown as 1e-16.")
+```
+
+All routines are accurate for the smooth integrand in the first row. The results
+of `safequad2d()` were accurate in all eight rows. A bivariate normal density that is not
+centered near the origin was missed by the other three routines, and all of them
+returned 0 with a reported error of 0. The indicator function and the absolute value
+have a jump or a kink along the diagonal. Although `safequad2d()` handles them well, we
+recommend that known edges be put into the limits, as in
+`ylim = function(x) c(x, Inf)`. The last row is a favorable case for `safequad2d()`: it can also
+miss a narrow peak on a visible background, and its help page describes how often this
+happened in our tests.
+
+# A statistical example: random-effects models
+
+The likelihood of a random-effects model is a product of integrals, one for each cluster.
+Let us suppose that $y$ of the $n$ subjects in a cluster have an event, and that the log odds
+of the event are $b + \sigma z$, where $b$ is a fixed intercept and the random effect $z$
+has a standard normal distribution. The likelihood of the cluster is
+$$
+\int_{-\infty}^{\infty} \binom{n}{y} p(z)^y \{1 - p(z)\}^{n - y} \phi(z) \, dz,
+\qquad p(z) = \frac{1}{1 + e^{-(b + \sigma z)}},
+$$
+where $\phi$ is the standard normal density. Gauss-Hermite quadrature is commonly used for
+such integrals. It evaluates the binomial probability at a fixed set of values of $z$.
+However, the integrand has a peak whose position depends on $y$ and whose width decreases
+with $n$, so that the fixed points can miss the peak in a large cluster. Adaptive Gauss-Hermite
+quadrature (Liu and Pierce, 1994) solves this problem: it first finds the mode of the
+integrand and its curvature there, and then centers and scales the points accordingly.
+
+We can also find the mode first and then use `safequad1d()`. With `log.f = TRUE`, the function
+that we supply returns the logarithm of the integrand, and the search for the modes is
+automatic. The result is the logarithm of the integral, which is what we need for a
+log-likelihood. Here is an example of a cluster with ten million subjects.
+
+```{r one-cluster}
+log.integrand <- function(z, y, n, b, sigma) {
+  dbinom(y, n, plogis(b + sigma * z), log = TRUE) + dnorm(z, log = TRUE)
+}
+safequad1d(log.integrand, -Inf, Inf, y = 4123456, n = 1e7, b = 0.5, sigma = 1,
+           log.f = TRUE)
+```
+
+The logarithm has a second advantage. The likelihood of a few thousand observations is often
+smaller than the smallest number that can be represented in double precision, so that it is
+0 for all values of the parameter, although its logarithm is not a problem.
+
+```{r underflow}
+set.seed(1)
+x <- rnorm(2000, mean = 5)
+log.posterior <- function(mu) {
+  log.lik <- vapply(mu, function(m) sum(dnorm(x, m, log = TRUE)), 0)
+  log.lik + dnorm(mu, 0, 10, log = TRUE)
+}
+exp(log.posterior(mean(x)))
+safequad1d(log.posterior, -Inf, Inf, log.f = TRUE)
+```
+
+```{r mixed-model, echo = FALSE}
+## Gauss-Hermite rule for a standard normal weight, from the Jacobi matrix
+hermite.rule <- function(k) {
+  jacobi <- matrix(0, k, k)
+  off <- cbind(seq_len(k - 1), seq_len(k - 1) + 1)
+  jacobi[off] <- sqrt(seq_len(k - 1))
+  jacobi[off[, 2:1]] <- sqrt(seq_len(k - 1))
+  e <- eigen(jacobi, symmetric = TRUE)
+  list(z = e$values, w = e$vectors[1, ]^2)
+}
+log.sum <- function(v) {
+  top <- max(v)
+  if (top == -Inf) -Inf else top + log(sum(exp(v - top)))
+}
+## mode and scale of an integrand on the log scale
+locate <- function(g, limits) {
+  optimizer.tol <- 1e-10
+  step <- 1e-3
+  at <- optimize(g, limits, maximum = TRUE, tol = optimizer.tol)$maximum
+  for (i in 1:4) {
+    curvature <- (2 * g(at) - g(at + step) - g(at - step)) / step^2
+    scale <- 1 / sqrt(curvature)
+    step <- scale / 20
+  }
+  c(at = at, scale = scale)
+}
+adaptive.gh <- function(g, rule, limits) {
+  m <- locate(g, limits)
+  z <- m[["at"]] + m[["scale"]] * rule$z
+  log.sum(log(rule$w) + g(z) - dnorm(rule$z, log = TRUE)) + log(m[["scale"]])
+}
+## reference value: trapezoidal rule with many points around the mode
+reference <- function(g, limits, n.point = 40001, half.width = 60) {
+  m <- locate(g, limits)
+  reach <- half.width * min(m[["scale"]], 1)
+  z <- seq(max(-30, m[["at"]] - reach), min(30, m[["at"]] + reach), length.out = n.point)
+  log.sum(g(z)) + log(z[2] - z[1])
+}
+set.seed(8)
+n.cluster <- 100
+sigma <- 1
+search.limits <- c(-14, 14)
+cluster.sizes <- c(10, 100, 1000, 1e5, 1e7)
+gh20 <- hermite.rule(20)
+gh50 <- hermite.rule(50)
+gh7 <- hermite.rule(7)
+cluster.errors <- lapply(cluster.sizes, function(n) {
+  t(replicate(n.cluster, {
+    b <- runif(1, -2, 2)
+    y <- rbinom(1, n, plogis(b + sigma * rnorm(1)))
+    g <- function(z) log.integrand(z, y, n, b, sigma)
+    fixed <- function(rule) {
+      log.sum(log(rule$w) + dbinom(y, n, plogis(b + sigma * rule$z), log = TRUE))
+    }
+    s <- safequad1d(g, -Inf, Inf, rel.tol = rel.tol, log.f = TRUE)
+    estimate <- c(fixed(gh20), fixed(gh50), adaptive.gh(g, gh7, search.limits),
+                  log(run.integrate(function(z) exp(g(z)), -Inf, Inf)[["value"]]), s$value)
+    abs(estimate - reference(g, search.limits))
+  }))
+})
+summarize.errors <- function(errors) t(sapply(errors, function(e) {
+  apply(e, 2, function(v) {
+    lost <- !is.finite(v)
+    largest <- if (all(lost)) "" else {
+      m <- max(v[!lost])
+      if (m >= 1) format(signif(m, 2), big.mark = ",", scientific = FALSE) else
+        format(m, digits = 1)
+    }
+    if (!any(lost)) return(largest)
+    note <- paste0("fails in ", round(100 * mean(lost)), "%")
+    if (all(lost)) note else paste0(largest, " (", note, ")")
+  })
+}))
+cluster.table <- summarize.errors(cluster.errors)
+dimnames(cluster.table) <- list(format(cluster.sizes, big.mark = ",", trim = TRUE,
+                                       scientific = FALSE),
+                                c("Gauss-Hermite, 20 points", "Gauss-Hermite, 50 points",
+                                  "Adaptive, 7 points", "integrate()", "safequad1d()"))
+```
+
+Table 3 compares the methods for clusters of increasing size. Gauss-Hermite quadrature with 20 or
+50 points is accurate for clusters of 10 subjects. For clusters of 100 subjects, however, the error
+of the log-likelihood of a single cluster can be as large as `r signif(max(cluster.errors[[2]][, 1]), 1)`
+with 20 points, and it increases rapidly with the cluster size. The function `integrate()` is accurate
+up to a cluster size of 1000, but it misses the peak in some of the larger clusters. Adaptive Gauss-Hermite quadrature and `safequad1d()`
+are accurate for all of the cluster sizes.
+
+```{r mixed-model-table, echo = FALSE}
+knitr::kable(cluster.table, caption = "**Table 3.** Largest absolute error of the log-likelihood of a cluster among 100 random clusters of each size (rows), for a logistic model with a random intercept. The standard deviation of the random intercept is 1, and the fixed intercept is uniform on (-2, 2). \"Fails\" means that the likelihood was computed as 0; these clusters are left out of the largest error. Adaptive: adaptive Gauss-Hermite quadrature. The requested relative error of integrate() and of safequad1d() with log.f = TRUE was 1e-8. The reference values were computed with the trapezoidal rule and 40,001 points around the mode.")
+```
+
+```{r two-modes, include = FALSE}
+observed <- c(-5.3, -5, -4.7, 5.2, 5.5, 5.8)
+cauchy.scale <- 0.5
+prior.sd <- 10
+log.two <- function(m) {
+  vapply(m, function(v) sum(dcauchy(observed, v, cauchy.scale, log = TRUE)), 0) +
+    dnorm(m, 0, prior.sd, log = TRUE)
+}
+grid <- seq(-300, 300, length.out = 600001)
+exact.two <- log.sum(log.two(grid)) + log(grid[2] - grid[1])
+error.adaptive <- abs(expm1(adaptive.gh(log.two, hermite.rule(15), c(-20, 20)) - exact.two))
+error.safequad <- abs(expm1(safequad1d(log.two, -Inf, Inf, log.f = TRUE)$value - exact.two))
+```
+
+We recommend adaptive Gauss-Hermite quadrature for fitting models of this kind because it needs
+very few evaluations. However, it relies on a single mode and on an integrand that resembles a
+normal density near this mode. For example, let us suppose that the observations
+-5.3, -5, -4.7, 5.2, 5.5 and 5.8 have a Cauchy distribution with an unknown center and scale 0.5,
+and that the prior of the center is normal with mean 0 and standard deviation 10. The posterior
+density has two modes. Adaptive Gauss-Hermite quadrature with 15 points finds only one of them, and
+its marginal likelihood has a relative error of `r round(100 * error.adaptive)`%. The relative
+error of `safequad1d()` with `log.f = TRUE` is `r format(error.safequad, digits = 1)`. The user of
+`safequad1d()` does not have to choose the number of points or know the number of modes, and the
+result comes with an error estimate. Therefore, `safequad1d()` is also useful for checking whether a faster approximation is adequate.
+
+Gauss-Laguerre quadrature is used in the same way for random effects that have a gamma
+distribution. Let us suppose that the count $y$ has a Poisson distribution with mean $\mu g$, where
+the random effect $g$ has a gamma distribution with shape $a$ and mean 1. The likelihood is
+$$
+\int_0^{\infty} \frac{(\mu g)^y e^{-\mu g}}{y!} \,
+\frac{a^a g^{a - 1} e^{-a g}}{\Gamma(a)} \, dg .
+$$
+It is known exactly because $y$ has a negative binomial distribution. The generalized
+Gauss-Laguerre rule uses the gamma density as its weight function, and it evaluates the Poisson
+probability at a fixed set of values of $g$. Table 4 shows the errors for $a = 0.5$. The
+conclusions are the same as those from Table 3: the fixed points miss the peak when the mean count is
+large, whereas `safequad1d()` is accurate for all of the mean counts.
+
+```{r laguerre, echo = FALSE}
+## generalized Gauss-Laguerre rule for a gamma(shape, 1) weight
+laguerre.rule <- function(k, shape) {
+  jacobi <- diag(2 * seq_len(k) - 2 + shape)
+  off <- cbind(seq_len(k - 1), seq_len(k - 1) + 1)
+  jacobi[off] <- sqrt(seq_len(k - 1) * (seq_len(k - 1) + shape - 1))
+  jacobi[off[, 2:1]] <- jacobi[off]
+  e <- eigen(jacobi, symmetric = TRUE)
+  list(z = e$values, w = e$vectors[1, ]^2)
+}
+set.seed(3)
+shape <- 0.5
+n.count <- 100
+mean.counts <- c(1, 10, 100, 1e4, 1e6)
+gl20 <- laguerre.rule(20, shape)
+gl50 <- laguerre.rule(50, shape)
+count.errors <- lapply(mean.counts, function(mu) {
+  t(replicate(n.count, {
+    y <- rpois(1, mu * rgamma(1, shape, shape))
+    g <- function(v) dpois(y, mu * v, log = TRUE) + dgamma(v, shape, shape, log = TRUE)
+    fixed <- function(rule) {
+      log.sum(log(rule$w) + dpois(y, mu * rule$z / shape, log = TRUE))
+    }
+    s <- safequad1d(g, 0, Inf, rel.tol = rel.tol, log.f = TRUE)
+    estimate <- c(fixed(gl20), fixed(gl50),
+                  log(run.integrate(function(v) exp(g(v)), 0, Inf)[["value"]]), s$value)
+    abs(estimate - dnbinom(y, size = shape, mu = mu, log = TRUE))
+  }))
+})
+count.table <- summarize.errors(count.errors)
+dimnames(count.table) <- list(format(mean.counts, big.mark = ",", trim = TRUE,
+                                     scientific = FALSE),
+                              c("Gauss-Laguerre, 20 points", "Gauss-Laguerre, 50 points",
+                                "integrate()", "safequad1d()"))
+knitr::kable(count.table, caption = "**Table 4.** Largest absolute error of the log-likelihood of a count among 100 random counts for each mean count (rows), for a Poisson model with a gamma random effect that has shape 0.5 and mean 1. The exact values are from the negative binomial distribution. \"Fails\" means that the likelihood was computed as 0; these counts are left out of the largest error. The Gauss-Laguerre rules are of the generalized type, with the gamma density as the weight function. The requested relative error of integrate() and of safequad1d() with log.f = TRUE was 1e-8.")
+```
+
+The function `safequad2d()` has the same option for models with two parameters or two random
+effects. It finds the mode, and then it centers, scales and tilts the variables according to the curvature at
+the mode. Here is the marginal likelihood of 10,000 normal observations with unknown mean and
+standard deviation, which have a normal and an exponential prior.
+
+```{r two-parameters}
+set.seed(2)
+x <- rnorm(10000, mean = 3, sd = 2)
+n <- length(x)
+sum.squares <- sum((x - mean(x))^2)
+log.posterior2 <- function(mu, sigma) {
+  -n / 2 * log(2 * pi * sigma^2) -
+    (sum.squares + n * (mean(x) - mu)^2) / (2 * sigma^2) +
+    dnorm(mu, 0, 10, log = TRUE) + dexp(sigma, 1, log = TRUE)
+}
+safequad2d(log.posterior2, c(-Inf, Inf), c(0, Inf), log.f = TRUE)
+```
+
+# What the protection costs
+
+The price of the protection is additional evaluations of the integrand. Table 5 shows the
+number of evaluations for a few integrals from this vignette.
+
+```{r cost, echo = FALSE}
+count.one <- function(f, lower, upper) {
+  sapply(routines, function(r) r(f, lower, upper)[["n"]])
+}
+one <- rbind(
+  "exp(x) on (0, 1)" = count.one(exp, 0, 1),
+  "Normal density on the real line" = count.one(dnorm, -Inf, Inf),
+  "Binomial likelihood, n = 1000, y = 412" =
+    count.one(function(p) dbinom(412, 1000, p), 0, 1),
+  "Jump: P(Z > 0.4) with an indicator" =
+    count.one(function(x) (x > 0.4) * dnorm(x), -Inf, Inf)
+)
+one <- cbind(one[, 1:2], "cuhre()" = NA, "safequad" = one[, 3])
+two <- t(sapply(results2[c(1, 2, 3, 7)], function(row) {
+  sapply(row, function(s) s[["n"]])
+}))
+colnames(one) <- c("integrate()", "hcubature()", "cuhre()", "safequad")
+colnames(two) <- colnames(one)
+counts <- rbind(one, two)
+shown <- format(counts, big.mark = ",", trim = TRUE)
+shown[is.na(counts)] <- "-"
+knitr::kable(shown, align = "r", caption = "**Table 5.** Number of evaluations of the integrand for four integrals in one dimension (first four rows) and four in two dimensions. The column safequad refers to safequad1d() and safequad2d(), and integrate() is nested in two dimensions. The requested relative error was 1e-8. Some of these results are inaccurate; see Table 2.")
+```
+
+```{r timing, echo = FALSE}
+n.calls <- 500
+n.repeat <- 5
+microseconds <- function(run) {
+  many <- function() for (i in seq_len(n.calls)) run()
+  many()
+  1e6 / n.calls * min(replicate(n.repeat, system.time(many())[["elapsed"]]))
+}
+time.integrate <- microseconds(function() integrate(dnorm, -Inf, Inf, rel.tol = rel.tol))
+time.safequad1d <- microseconds(function() safequad1d(dnorm, -Inf, Inf))
+total.time <- sapply(names(routines2), function(name) {
+  sum(sapply(results2, function(row) row[[name]][["seconds"]]))
+})
+```
+
+For a simple smooth function in one dimension, `safequad1d()` uses about 180 evaluations where
+20 to 30 would be enough. When the integrand is a cheap vectorized function, these
+evaluations take little time because they are made in a few calls. On the computer that
+built this vignette, the integral of the normal density over the real line took
+`r round(time.integrate)` microseconds with `integrate()` and `r round(time.safequad1d)`
+microseconds with `safequad1d()`. The eight integrals of Table 2 took
+`r format(round(total.time[1], 1), nsmall = 1)` seconds with nested `integrate()`,
+`r format(round(total.time[2], 1), nsmall = 1)` seconds with `hcubature()`,
+`r format(round(total.time[3], 1), nsmall = 1)` seconds with `cuhre()`, and
+`r format(round(total.time[4], 1), nsmall = 1)` seconds with `safequad2d()`. The comparison is
+different when each evaluation is expensive (e.g. when the integrand itself requires a
+simulation or the solution of a differential equation). The cost is then proportional to
+the number of evaluations, and `integrate()` or `cubature` can be many times faster. If
+the integrand is known to be smooth, `scan = 30` reduces the number of evaluations.
+
+```{r scan}
+safequad1d(exp, 0, 1)$evaluations
+safequad1d(exp, 0, 1, scan = 30)$evaluations
+safequad2d(function(x, y) exp(x * y), c(0, 1), c(0, 1), scan = 30)$evaluations
+```
+
+# Where `safequad` fails
+
+No method that uses a finite number of points can guarantee a correct result, and
+`safequad` can also be silently wrong. In the following example, the standard deviation
+of the peak is 1/20000 of the range, and the exact value is 1. The functions `integrate()`
+and `hcubature()` also fail on this example.
+
+```{r failure}
+hidden <- function(x) (dbeta(x, 2, 2) + dnorm(x, 0.7123, 5e-5)) / 2
+integrate(hidden, 0, 1)
+cubature::hcubature(hidden, 0, 1)[c("integral", "error")]
+safequad1d(hidden, 0, 1)
+safequad1d(hidden, 0, 1, points = 0.7123)
+```
+
+Without further information, all three routines miss the peak and return 0.5 with a very
+small error. When we give the position of the peak to `safequad1d()`, it finds the correct
+value.
+
+The argument `points` gives the positions of known difficulties, such as a narrow peak or
+a jump. The range is split at these positions, and each piece is integrated with the
+double-exponential rule (Takahasi and Mori, 1974). Since this rule places many points close
+to the ends of each piece, the peak is no longer missed. The position
+does not have to be exact, but it should be close to the peak: in this example, an error
+of 20 standard deviations did no harm, whereas an error of 200 standard deviations was too
+large.
+
+When the position of a peak is known, at least approximately, it should always be given in
+`points`. We often do know it, because the peak of a likelihood or of a posterior density
+is easily found with an optimizer. The option `log.f = TRUE` makes this search automatically.
+However, it does not help in the present example, because the logarithm of the integrand
+slopes towards the broad peak and does not reveal the narrow one.
+
+There are also integrals that `safequad` does not attempt. An integrand that oscillates
+and decays slowly, such as $\sin(x) / x$ on $(0, \infty)$, is reported as a problem and
+the value should not be used. The other two routines cannot compute this integral either.
+
+```{r oscillation}
+safequad1d(function(x) sin(x) / x, 0, Inf, stop.on.error = FALSE)$message
+```
+
+QUADPACK has special routines for such integrals, but `integrate()` does not provide
+them.
+
+# Which routine should we use?
+
+We recommend `safequad` when the integrals are computed without supervision (e.g. in a
+simulation study or inside another function), when the position or the width of a peak
+depends on the data, when the integrand has kinks, jumps or singularities, and when it is
+not certain that the integral exists. We also recommend it, with `log.f = TRUE`, for the
+marginal likelihood of a large sample. The function `integrate()` is appropriate when the
+integrand is known to be smooth and its scale is known, and it is preferable when each
+evaluation is expensive. The package `cubature` should be used for three or more
+dimensions and for integrands that are vectors. For two dimensions, our examples suggest
+that `cuhre()` is more reliable than `hcubature()` when the variables are strongly
+correlated.
+
+The examples in this vignette were chosen to show the differences among the routines, and
+the percentages in Figure 1 depend on this choice. For most integrals that arise in
+practice, all of the routines give the same answer. The advantage of `safequad` is that
+we are more likely to be told when the answer should not be trusted.
+
+# References
+
+Borchers, H. W. (2025). *pracma: Practical Numerical Math Functions*. R package version
+2.4.6, <https://CRAN.R-project.org/package=pracma>.
+
+Genz, A. C. and Malik, A. A. (1980). An adaptive algorithm for numerical integration over
+an N-dimensional rectangular region. *Journal of Computational and Applied Mathematics*
+**6**, 295--302.
+
+Hahn, T. (2005). Cuba: a library for multidimensional numerical integration. *Computer
+Physics Communications* **168**, 78--95.
+
+Liu, Q. and Pierce, D. A. (1994). A note on Gauss-Hermite quadrature. *Biometrika* **81**,
+624--629.
+
+Narasimhan, B., Johnson, S. G., Hahn, T., Bouvier, A. and Kiêu, K. (2025). *cubature:
+Adaptive Multivariate Integration over Hypercubes*. R package,
+<https://CRAN.R-project.org/package=cubature>.
+
+Piessens, R., de Doncker-Kapenga, E., Überhuber, C. W. and Kahaner, D. K. (1983).
+*QUADPACK: A Subroutine Package for Automatic Integration*. Springer, Berlin.
+
+Takahasi, H. and Mori, M. (1974). Double exponential formulas for numerical integration.
+*Publications of the Research Institute for Mathematical Sciences* **9**, 721--741.

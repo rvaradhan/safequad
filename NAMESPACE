@@ -1,0 +1,3 @@
+useDynLib(safequad, .registration = TRUE)
+export(safequad1d, safequad2d)
+S3method(print, safequad)

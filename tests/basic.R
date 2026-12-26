@@ -1,0 +1,292 @@
+library(safequad)
+
+tol <- 1e-9          # largest relative error allowed in these tests
+floor_abs <- 1e-13   # for integrals whose exact value is zero
+
+bad <- function(expr) stopifnot(inherits(try(expr, silent = TRUE), "try-error"))
+check <- function(f, lower, upper, truth, ...) {
+  r <- safequad1d(f, lower, upper, ...)
+  err <- abs(r$value - truth)
+  stopifnot(r$message == "OK",
+            err <= tol * abs(truth) + floor_abs,
+            r$abs.error >= 0,
+            r$abs.error <= 1e-7 * abs(truth) + floor_abs)
+}
+diverges <- function(f, lower, upper) {
+  r <- safequad1d(f, lower, upper, stop.on.error = FALSE)
+  stopifnot(grepl("divergent", r$message), !is.finite(r$value), r$abs.error == Inf)
+}
+
+## smooth
+check(exp, 0, 1, exp(1) - 1)
+check(dnorm, -Inf, Inf, 1)
+check(dnorm, 3, Inf, pnorm(-3))
+check(dnorm, -Inf, Inf, 1, mean = 3, sd = 2)
+check(sin, 0, 2 * pi, 0)
+check(dnorm, 0, 20000, 0.5)
+check(function(x) (exp(x) - 1 - x) / x^2, 0, 1, 0.599620322995)
+
+## smooth on a finite range: the first stage is enough
+r <- safequad1d(exp, 0, 1)
+stopifnot(r$calls == 1, r$evaluations < 200, abs(r$value - (exp(1) - 1)) < 1e-14)
+check(function(x) 1 + cos(100 * x), 0, 1, 1 + sin(100) / 100)
+check(function(x) 0.02 / (0.02^2 + (x - 0.37)^2), 0, 1, atan(0.63 / 0.02) + atan(0.37 / 0.02))
+check(sqrt, 0, 1, 2 / 3)
+for (scan in c(0, 5, 20, 150, 151, 1024)) check(dnorm, 0, 1.96, pnorm(1.96) - 0.5, scan = scan)
+r <- safequad1d(function(x) exp(x) + 1e-3 * sqrt(x), 0, 1)     # a hidden singularity
+stopifnot(abs(r$value - (exp(1) - 1 + 2e-3 / 3)) <= r$abs.error)
+
+## limits
+check(dnorm, 0, -Inf, -0.5)
+check(dnorm, Inf, -Inf, -1)
+stopifnot(safequad1d(dnorm, Inf, Inf)$value == 0)
+
+## singularities, kinks, jumps
+check(function(x) x^-0.9, 0, 1, 10)
+check(function(x) (1 - x)^-0.99, 0, 1, 100)
+check(function(x) abs(x - 0.3659)^-0.5, -1, 1, 2 * (sqrt(1.3659) + sqrt(1 - 0.3659)))
+check(function(x) abs(x - 0.3659), -1, 1, (1.3659^2 + (1 - 0.3659)^2) / 2)
+check(function(x) x > 0.669, 0, 1, 0.331)
+check(function(x) 1 / (x * log(x)^2), exp(1), Inf, 1)
+check(function(x) sin(x) / x, -1, 1, 1.89216614073437)
+
+## peaks
+check(dnorm, 0, 1, 1, mean = 1 / pi, sd = 1e-4)
+check(dnorm, 0, 1, 1, mean = 0.5, sd = 1e-6)
+check(dnorm, 0, 1, 1, mean = 0.3712, sd = 3e-5)
+check(dnorm, 0, 1, 1, mean = 1 / pi, sd = 1e-7, points = 1 / pi)
+check(dnorm, -Inf, Inf, 1, mean = 500)
+check(function(x) 1 + dnorm(x, 1 / pi, 1e-3), 0, 1, 2)
+
+## oscillation: end probes must not alias with the period
+r <- safequad1d(function(x) cos(1e4 * x) * exp(-x), 0, 2 * pi, max.eval = 1e6)
+stopifnot(abs(r$value - 9.98132547241e-09) < 1e-13)
+
+## peaks that the first search misses
+check(dnorm, -Inf, Inf, 1, mean = 2000)
+check(dnorm, -Inf, Inf, 1, mean = 50, sd = 0.01)
+check(dnorm, -5, Inf, 1, mean = 3000)
+check(dnorm, -1e6, 2e6, 1)
+check(function(x) as.numeric(x > 0.9999), 0, 1, 1e-4)
+check(dbeta, 0, 1, 1, shape1 = 2e3, shape2 = 5e7)
+
+## zero at all points: value 0, but not "OK"
+zero <- function(x) 0 * x
+for (scan in c(0, 150)) {
+  r <- safequad1d(zero, 0, 1, scan = scan, stop.on.error = FALSE)
+  stopifnot(r$value == 0, grepl("zero", r$message))
+}
+r <- safequad1d(dnorm, -Inf, Inf, mean = 1e9, stop.on.error = FALSE)
+stopifnot(r$message != "OK")
+
+## the integrand may call safequad1d() itself, with any setting
+inner.scan <- c(0, 10, 40, 100, 150, 200, 400, 1000)
+outer.f <- list(function(x) exp(x), function(x) 2 + cos(40 * x), function(x) sqrt(x))
+outer.true <- c(exp(1) - 1, 2 + sin(40) / 40, 2 / 3)
+for (i in seq_along(outer.f)) {
+  for (scan in inner.scan) {
+    f <- function(x) {
+      safequad1d(function(u) exp(-u), 0, 1, scan = scan)
+      outer.f[[i]](x)
+    }
+    check(f, 0, 1, outer.true[i])
+  }
+}
+f <- function(x) vapply(x, function(z) safequad1d(function(u) exp(-z * u), 0, 1, scan = 60)$value, 0)
+check(f, 0.5, 2, safequad1d(function(x) -expm1(-x) / x, 0.5, 2)$value)
+
+## a pole at an end that is not exactly representable
+for (f in list(tan, function(x) 1 / cos(x))) {
+  r <- safequad1d(f, 0, pi / 2, stop.on.error = FALSE)
+  stopifnot(grepl("divergent", r$message), is.nan(r$value))
+}
+check(function(x) (1 - x)^-0.999, 0, 1, 1000)
+check(function(x) sqrt(tan(x)), 0, pi / 2, pi / sqrt(2))
+
+## almost a pole at an end
+for (a in c(1e-3, 1e-6, 3e-9, 1e-10, 1e-14)) {
+  check(function(x) 1 / (x + a), 0, 1, log1p(1 / a))
+  check(function(x) 1 / sqrt(x^2 + a^2), 0, 1, asinh(1 / a))
+}
+
+## a thin layer at an end, on top of a visible function
+for (a in c(1e3, 1e5, 1e7, 1e9)) {
+  check(function(x) 1 + a * exp(-a * x), 0, 1, 2)
+  check(function(x) 0.5 * exp(-x) + 0.5 * a * exp(-a * x), 0, Inf, 1)
+}
+check(function(x) exp(x) + 1e6 * exp(-1e6 * (1 - x)), 0, 1, exp(1))
+
+## roundoff close to an end is not a layer
+check(function(x) (1 - cos(x)) / x^2, 0, 1, 0.4863853762007843)
+check(function(x) (exp(x) - 1 - x) / x^2, 0, 1, sum(1 / (factorial(2:30) * (1:29))))
+
+## values close to the smallest positive number
+r <- safequad1d(function(x) 1e-310 * dnorm(x), -Inf, Inf, stop.on.error = FALSE)
+stopifnot(is.finite(r$abs.error), r$abs.error > 0)
+
+## two variables
+check2 <- function(f, xlim, ylim, true, tol = 1e-8, ...) {
+  r <- safequad2d(f, xlim, ylim, ...)
+  stopifnot(r$message == "OK", abs(r$value - true) <= tol * max(1, abs(true)))
+  invisible(r)
+}
+unit <- c(0, 1)
+line <- c(-Inf, Inf)
+rho <- 0.7
+dbvn <- function(x, y, m = 0) {
+  x <- x - m
+  y <- y - m
+  exp(-(x^2 - 2 * rho * x * y + y^2) / (2 * (1 - rho^2))) / (2 * pi * sqrt(1 - rho^2))
+}
+r1 <- check2(function(x, y) exp(x * y), unit, unit, 1.3179021514544038)
+r2 <- check2(function(x, y) exp(x * y), unit, unit, 1.3179021514544038, scan = 30)
+stopifnot(r2$evaluations < 1100, r1$evaluations > 10 * r2$evaluations)
+check2(function(x, y) x * y, unit, function(x) c(0, 1 - x), 1 / 24)
+check2(function(x, y, k) x * y * k, unit, unit, 0.75, k = 3)
+check2(function(x, y) x, unit, unit, 0.5)
+check2(function(x, y) x * y, c(1, 0), unit, -0.25)
+check2(function(x, y) abs(x - y), unit, unit, 1 / 3)
+check2(function(x, y) 1 / sqrt(abs(x - y)), unit, unit, 8 / 3)
+check2(function(x, y) 1 / sqrt(x^2 + y^2), unit, unit, 2 * log(1 + sqrt(2)))
+check2(function(x, y) 1 / (1 - x * y), unit, unit, pi^2 / 6)
+check2(dbvn, line, line, 1)
+check2(dbvn, line, line, 1, m = 30)
+check2(dbvn, c(0, Inf), c(0, Inf), 0.25 + asin(rho) / (2 * pi))
+check2(function(x, y) x * dbvn(x, y), line, line, 0)
+check2(function(x, y) x * y, c(-1, 1), c(-1, 1), 0)
+bad(safequad2d(function(x, y) 1 / (x + y)^2, unit, unit))
+bad(safequad2d(function(x, y) 1, unit, unit))
+bad(safequad2d(function(x, y) x, unit, 1))
+
+## divergent
+diverges(function(x) x, -Inf, Inf)
+diverges(function(x) x * dcauchy(x), -Inf, Inf)
+diverges(function(x) x^2 * dt(x, 1.5), -Inf, Inf)
+diverges(function(x) 1 / x, 0, 1)
+diverges(function(x) 1 / (x - 0.3), 0, 1)
+diverges(function(x) x^-1.9, 0, 1)
+diverges(function(x) 1 / (x * log(x)), exp(1), Inf)
+
+## never OK if the estimated error exceeds the tolerance
+peak <- function(x) 4^-15 / ((x - pi / 4)^2 + 16^-15)
+for (tol.i in c(1e-3, 1e-5, 1e-8, 1e-10, 0)) {
+  r <- safequad1d(peak, 0, 1, rel.tol = tol.i, stop.on.error = FALSE)
+  stopifnot(r$message != "OK" || r$abs.error <= max(tol.i, 50 * .Machine$double.eps) * abs(r$value))
+}
+## a value of zero is not a problem
+for (f in list(function(x) x * dnorm(x), function(x) x * dt(x, 1.2)))
+  stopifnot(safequad1d(f, -Inf, Inf)$message == "OK")
+stopifnot(safequad1d(function(x) (x - 0.2) * dbeta(x, 0.5, 2), 0, 1)$message == "OK",
+          safequad1d(exp, 0, 1, rel.tol = 0)$message == "OK")
+
+## not computed, but reported
+r <- safequad1d(function(x) sin(x) / x, 0, Inf, stop.on.error = FALSE)
+stopifnot(r$message != "OK")
+
+## input errors
+bad(safequad1d(function(x) 2, 0, 1))
+bad(safequad1d(function(x) factor(x > 0.3), 0, 1))
+bad(safequad1d(function(x) ifelse(x > 0.9, NaN, x), 0, 1))
+bad(safequad1d(dnorm, NA, 1))
+bad(safequad1d(function(x) stop("user"), 0, 1))
+bad(safequad1d(function(x) 1 / x, 0, 1))
+bad(safequad1d(tan, 0, pi / 2))
+
+## first stage of safequad2d(): few calls, and hidden features are found
+unit <- c(0, 1)
+r <- safequad2d(function(x, y) exp(x * y), unit, unit)
+stopifnot(r$message == "OK", r$calls == 2,
+          abs(r$value - 1.3179021514544038) < 1e-14)
+r <- safequad2d(function(x, y) x * y, unit, function(x) c(0, 1 - x))
+stopifnot(r$calls == 2, abs(r$value - 1 / 24) < 1e-15)
+r <- safequad2d(function(x, y) x * y^2, c(1, 0), c(0, 2))
+stopifnot(abs(r$value + 4 / 3) < 1e-14)
+peak <- function(x, y) 1 + dnorm(x, 0.3137, 0.001) * dnorm(y, 0.7219, 0.001)
+r <- safequad2d(peak, unit, unit)
+stopifnot(r$message == "OK", abs(r$value - 2) < 1e-10)
+ridge.x <- function(x, y) 1 + dnorm(x, 0.41234, 5e-4)
+ridge.y <- function(x, y) 1 + dnorm(y, 0.61234, 5e-4)
+for (f in list(ridge.x, ridge.y)) {
+  r <- safequad2d(f, unit, unit)
+  stopifnot(r$message == "OK", abs(r$value - 2) < 1e-10)
+}
+
+## the reported error is within the tolerance if the message is "OK"
+wave <- function(x, y) sin(9 * x + 7 * y)
+for (tol in c(1e-4, 1e-8, 1e-11)) {
+  r <- safequad2d(wave, c(-1, 1), c(-1, 1), rel.tol = tol)
+  stopifnot(r$message == "OK", r$abs.error <= 4 * tol)
+  r <- safequad1d(function(x) abs(x - 0.3), 0, 1, rel.tol = tol)
+  stopifnot(r$message == "OK", r$abs.error <= tol * r$value)
+}
+
+## integrands on the log scale
+n <- 2000
+m <- 17.3
+prior.sd <- 10
+log.lik <- function(t) -n / 2 * log(2 * pi) - (n - 1 + n * (m - t)^2) / 2
+exact <- -n / 2 * log(2 * pi) - (n - 1) / 2 + log(2 * pi / n) / 2 +
+  dnorm(m, 0, sqrt(prior.sd^2 + 1 / n), log = TRUE)
+r <- safequad1d(function(t) log.lik(t) + dnorm(t, 0, prior.sd, log = TRUE), -Inf, Inf,
+                log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value - exact) < 1e-9, r$log)
+r <- safequad1d(dnorm, -Inf, Inf, mean = 1e4, sd = 0.01, log = TRUE, log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value) < 1e-9)
+for (size in 10^c(2, 5, 8)) {
+  r <- safequad1d(function(p) dbinom(round(0.3 * size), size, p, log = TRUE), 0, 1,
+                  log.f = TRUE)
+  stopifnot(r$message == "OK", abs(r$value + log(size + 1)) < 1e-8)
+}
+## singularities, two narrow modes, a mode at the end
+r <- safequad1d(function(x) -0.5 * log(abs(x - 0.3659)), -1, 1, log.f = TRUE)
+stopifnot(r$message == "OK",
+          abs(r$value - log(2 * (sqrt(0.6341) + sqrt(1.3659)))) < 1e-8)
+two <- function(x) {
+  a <- dnorm(x, 0.2, 1e-4, log = TRUE)
+  b <- dnorm(x, 0.7, 1e-5, log = TRUE)
+  top <- pmax(a, b)
+  top + log(exp(a - top) + exp(b - top))
+}
+r <- safequad1d(two, 0, 1, log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value - log(2)) < 1e-8)
+r <- safequad1d(function(x) -1e12 * x, 0, 1, log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value + log(1e12)) < 1e-8)
+bad(safequad1d(function(x) -log(x), 0, 1, log.f = TRUE))
+bad(safequad1d(function(x) x, 1, 0, log.f = TRUE))
+bad(safequad1d(function(x) x, 0, 1, log.f = TRUE, abs.tol = 1e-3))
+bad(safequad1d(function(x) ifelse(x > 0.5, NaN, x), 0, 1, log.f = TRUE))
+
+## two variables on the log scale
+line <- c(-Inf, Inf)
+normal2 <- function(x, y, m, s, rho) {
+  a <- (x - m[1]) / s[1]
+  b <- (y - m[2]) / s[2]
+  -(a^2 - 2 * rho * a * b + b^2) / (2 * (1 - rho^2)) -
+    log(2 * pi * s[1] * s[2]) - log1p(-rho^2) / 2
+}
+r <- safequad2d(normal2, line, line, m = c(100, -50), s = c(1e-3, 1e-2), rho = 0.99,
+                log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value) < 1e-8, r$log)
+a <- c(300, 40, 5)
+log.dirichlet <- function(x, y) {
+  lgamma(sum(a)) - sum(lgamma(a)) + (a[1] - 1) * log(x) + (a[2] - 1) * log(y) +
+    (a[3] - 1) * log1p(-x - y)
+}
+r <- safequad2d(log.dirichlet, c(0, 1), function(x) c(0, 1 - x), log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value) < 1e-8)
+## a mode at a corner
+r <- safequad2d(function(x, y) -1e4 * x - 3 * y, c(0, Inf), c(0, Inf), log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value + log(3e4)) < 1e-8)
+bad(safequad2d(function(x, y) x + y, c(1, 0), c(0, 1), log.f = TRUE))
+bad(safequad2d(function(x, y) x + y, c(0, 1), c(0, 1), log.f = TRUE, abs.tol = 1))
+## f is not called with undefined values if a function returns infinite limits
+r <- safequad2d(function(x, y) {
+  stopifnot(!anyNA(y))
+  dnorm(y)
+}, c(0, 1), function(x) c(-Inf, Inf))
+stopifnot(r$message == "OK", abs(r$value - 1) < 1e-10)
+## an estimate that is a little too large is confirmed by one more step
+r <- safequad1d(function(g) dpois(0, 1e4 * g, log = TRUE) + dgamma(g, 0.1, 0.1, log = TRUE),
+                0, Inf, log.f = TRUE)
+stopifnot(r$message == "OK",
+          abs(r$value - dnbinom(0, size = 0.1, mu = 1e4, log = TRUE)) < 1e-10)

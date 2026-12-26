@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<meta name="author" content="Ravi Varadhan" />
+
+<meta name="date" content="2026-12-24" />
+
+<title>Reliable Quadrature Using safequad</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Reliable Quadrature Using
+<code>safequad</code></h1>
+<h4 class="author">Ravi Varadhan</h4>
+<h4 class="date">December 24, 2026</h4>
+
+
+<div id="TOC">
+<ul>
+<li><a href="#introduction" id="toc-introduction">Introduction</a></li>
+<li><a href="#how-the-routines-are-compared" id="toc-how-the-routines-are-compared">How the routines are
+compared</a></li>
+<li><a href="#narrow-peaks" id="toc-narrow-peaks">Narrow peaks</a>
+<ul>
+<li><a href="#a-marginal-likelihood" id="toc-a-marginal-likelihood">A
+marginal likelihood</a></li>
+<li><a href="#a-narrow-peak-on-a-visible-background" id="toc-a-narrow-peak-on-a-visible-background">A narrow peak on a
+visible background</a></li>
+</ul></li>
+<li><a href="#error-estimates" id="toc-error-estimates">Error
+estimates</a></li>
+<li><a href="#divergent-integrals" id="toc-divergent-integrals">Divergent integrals</a></li>
+<li><a href="#two-dimensions" id="toc-two-dimensions">Two
+dimensions</a></li>
+<li><a href="#a-statistical-example-random-effects-models" id="toc-a-statistical-example-random-effects-models">A statistical
+example: random-effects models</a></li>
+<li><a href="#what-the-protection-costs" id="toc-what-the-protection-costs">What the protection costs</a></li>
+<li><a href="#where-safequad-fails" id="toc-where-safequad-fails">Where
+<code>safequad</code> fails</a></li>
+<li><a href="#which-routine-should-we-use" id="toc-which-routine-should-we-use">Which routine should we
+use?</a></li>
+<li><a href="#references" id="toc-references">References</a></li>
+</ul>
+</div>
+
+<div id="introduction" class="section level1">
+<h1>Introduction</h1>
+<p>The function <code>integrate()</code> in R is based on QUADPACK
+(Piessens et al., 1983). It is fast, it needs few evaluations of the
+integrand, and it is accurate for most of the integrals that we meet in
+statistics. The package <code>cubature</code> (Narasimhan et al., 2025)
+provides adaptive integration in one or more dimensions, and it is the
+natural choice when there are several variables or when the integrand is
+a vector.</p>
+<p>However, any numerical integration routine sees the integrand only at
+a finite number of points. When the routine misses an important feature
+of the integrand, the answer can be wrong, and the routine cannot always
+tell us that it is wrong. Here is a simple example, which is also given
+in the help page of <code>integrate()</code>. The exact value of the
+integral is 0.5.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">integrate</span>(dnorm, <span class="dv">0</span>, <span class="dv">20000</span>)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="co">#&gt; 0 with absolute error &lt; 0</span></span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">safequad1d</span>(dnorm, <span class="dv">0</span>, <span class="dv">20000</span>)</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="co">#&gt; 0.5 with estimated error 6.9e-16</span></span></code></pre></div>
+<p>The value from <code>integrate()</code> is wrong, and its error bound
+is 0. We call such a result <em>silently wrong</em>: the routine reports
+success, but the value is far from the truth. The aim of
+<code>safequad</code> is to make silently wrong results less common. It
+is safer than <code>integrate()</code> because it looks harder: it uses
+extra points to search for narrow peaks, jumps and other trouble spots
+before it reports success. For likelihoods and posterior densities, the
+integrand can also be given on the log scale. In this case,
+<code>safequad</code> first finds the modes and then returns the
+logarithm of the integral.</p>
+<p>We tested <code>integrate()</code>, <code>hcubature()</code> from the
+package <code>cubature</code>, and <code>safequad</code> on 16,400
+one-dimensional integrals with known answers, which we also used to
+develop the package. We asked how often a routine reported success
+although the actual error was more than 10 times larger than the
+reported error. This happened in 2.6% of the results with
+<code>integrate()</code>, in 4.7% with <code>hcubature()</code>, and in
+0.02% with <code>safequad</code>. The relative error was larger than 1%
+in 1.2% of the results with <code>integrate()</code> and in 2.0% with
+<code>hcubature()</code>, whereas all of the <code>safequad</code>
+results were accurate to at least 7 digits. <code>safequad</code> can
+also fail, for example when a peak is extremely narrow, but it is much
+less likely to do so.</p>
+<p>We ask five questions in this vignette. How often is a narrow peak
+missed without a warning? How well does the error estimate describe the
+actual error? Are divergent integrals recognized? Can we compute the
+marginal likelihood of a large sample, along with an error estimate,
+when the likelihood itself is too small to be represented in double
+precision? What does the additional protection cost? We designed
+<code>safequad</code> with these questions in mind.</p>
+</div>
+<div id="how-the-routines-are-compared" class="section level1">
+<h1>How the routines are compared</h1>
+<p>We use three routines in one dimension: <code>integrate()</code>,
+<code>hcubature()</code> from <code>cubature</code>, and
+<code>safequad1d()</code> from <code>safequad</code>. In two dimensions
+we use nested calls of <code>integrate()</code>,
+<code>hcubature()</code>, <code>cuhre()</code>, which is also in
+<code>cubature</code>, and <code>safequad2d()</code>. The routine
+<code>hcubature()</code> divides the region adaptively. In one dimension
+it uses a Gauss-Kronrod rule with 15 points, and in more dimensions it
+uses the rule of Genz and Malik (1980). The routine <code>cuhre()</code>
+is part of the Cuba library (Hahn, 2005). The package
+<code>cubature</code> also has <code>pcubature()</code>, which is
+intended for smooth integrands. We do not include it because many of our
+examples are not smooth. The package <code>pracma</code> (Borchers,
+2025) also has several quadrature routines. We do not include them
+because its main function, <code>integral()</code>, returns only the
+value of the integral, without an error estimate. Some of its other
+routines, such as <code>quadinf()</code>, do provide an error
+estimate.</p>
+<p>All routines are asked for a relative error of 1e-8, which is the
+default of <code>safequad1d()</code>. The defaults of
+<code>integrate()</code> and <code>cubature</code> are less strict, so
+this choice gives them more evaluations than they would use by default.
+We say that a result is <em>OK</em> if the routine reports success. For
+<code>hcubature()</code> and <code>cuhre()</code> we also require that
+the reported error is within the requested tolerance, because
+<code>hcubature()</code> does not set its return code when it reaches
+the limit on the number of evaluations. We call a result
+<em>flagged</em> if it is not OK. The functions that call the three
+one-dimensional routines are in the list <code>routines</code>. All of
+the code for the comparisons is in the file
+<code>system.file(&quot;doc&quot;, &quot;safequad.R&quot;, package = &quot;safequad&quot;)</code>.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>rel.tol <span class="ot">&lt;-</span> <span class="fl">1e-8</span></span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>max.eval <span class="ot">&lt;-</span> <span class="fl">1e6</span></span></code></pre></div>
+</div>
+<div id="narrow-peaks" class="section level1">
+<h1>Narrow peaks</h1>
+<div id="a-marginal-likelihood" class="section level2">
+<h2>A marginal likelihood</h2>
+<p>Let us suppose that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+events are observed among
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+subjects, and that the event probability
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>p</mi><annotation encoding="application/x-tex">p</annotation></semantics></math>
+has a uniform prior on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0, 1)</annotation></semantics></math>.
+The marginal likelihood is
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><mrow><mo stretchy="true" form="prefix">(</mo><mfrac linethickness="0"><mi>n</mi><mi>y</mi></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><msup><mi>p</mi><mi>y</mi></msup><msup><mrow><mo stretchy="true" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo stretchy="true" form="postfix">)</mo></mrow><mrow><mi>n</mi><mo>−</mo><mi>y</mi></mrow></msup><mspace width="0.167em"></mspace><mi>d</mi><mi>p</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></mfrac><mo>,</mo></mrow><annotation encoding="application/x-tex">
+\int_0^1 \binom{n}{y} p^y (1 - p)^{n - y} \, dp = \frac{1}{n + 1},
+</annotation></semantics></math> so the exact value is known for any
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>.
+The integrand is a single peak whose width is proportional to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>1</mn><mi>/</mi><msqrt><mi>n</mi></msqrt></mrow><annotation encoding="application/x-tex">1 / \sqrt{n}</annotation></semantics></math>.
+Here are the three results for a very large sample with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><msup><mn>10</mn><mn>7</mn></msup></mrow><annotation encoding="application/x-tex">n = 10^7</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>y</mi><mo>=</mo><mn>4</mn><mo>,</mo><mn>123</mn><mo>,</mo><mn>456</mn></mrow><annotation encoding="application/x-tex">y = 4{,}123{,}456</annotation></semantics></math>.</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>n.subjects <span class="ot">&lt;-</span> <span class="fl">1e7</span></span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>n.events <span class="ot">&lt;-</span> <span class="dv">4123456</span></span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>likelihood <span class="ot">&lt;-</span> <span class="cf">function</span>(p) <span class="fu">dbinom</span>(n.events, n.subjects, p)</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>result <span class="ot">&lt;-</span> <span class="fu">sapply</span>(routines, <span class="cf">function</span>(r) <span class="fu">r</span>(likelihood, <span class="dv">0</span>, <span class="dv">1</span>))</span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="fu">rbind</span>(result, <span class="at">relative.error =</span> <span class="fu">abs</span>(result[<span class="st">&quot;value&quot;</span>, ] <span class="sc">*</span> (n.subjects <span class="sc">+</span> <span class="dv">1</span>) <span class="sc">-</span> <span class="dv">1</span>))</span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="co">#&gt;                integrate() hcubature() safequad1d()</span></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#&gt; value                    0           0 9.999999e-08</span></span>
+<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a><span class="co">#&gt; error                    0           0 1.964316e-19</span></span>
+<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a><span class="co">#&gt; ok                       1           1 1.000000e+00</span></span>
+<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a><span class="co">#&gt; n                       21          15 1.281000e+03</span></span>
+<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a><span class="co">#&gt; relative.error           1           1 3.330669e-15</span></span></code></pre></div>
+<p>The first two routines did not see the peak at all. They evaluated
+the likelihood at 21 and 15 points, found it to be 0 at every point, and
+returned 0 with an error of 0. Because <code>safequad1d()</code> starts
+with more points and searches again when it finds nothing but zeros, it
+finds the peak.</p>
+<p>The left panel of Figure 1 shows how often the routines are silently
+wrong when
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+is chosen at random. Both <code>integrate()</code> and
+<code>hcubature()</code> start to fail at about
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><msup><mn>10</mn><mn>5</mn></msup></mrow><annotation encoding="application/x-tex">n = 10^5</annotation></semantics></math>.
+They fail for more than two thirds of the event counts at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><msup><mn>10</mn><mn>6</mn></msup></mrow><annotation encoding="application/x-tex">n = 10^6</annotation></semantics></math>
+and for almost all of them at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>n</mi><mo>=</mo><msup><mn>10</mn><mn>7</mn></msup></mrow><annotation encoding="application/x-tex">n = 10^7</annotation></semantics></math>.
+We did not see a failure of <code>safequad1d()</code> in this
+example.</p>
+</div>
+<div id="a-narrow-peak-on-a-visible-background" class="section level2">
+<h2>A narrow peak on a visible background</h2>
+<p>The previous example is an easy one for <code>safequad1d()</code>,
+because an integrand that is 0 at all points is an obvious warning sign.
+It is more difficult to notice a narrow peak when the rest of the
+integrand is visible. The right panel of Figure 1 shows the results for
+an equal mixture of a beta(2, 2) density and a normal density with a
+random mean and a small standard deviation. The exact value of the
+integral is 1, and a routine that misses the peak returns 0.5.</p>
+<div class="figure" style="text-align: center">
+<img src="data:image/png;base64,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" alt="**Figure 1.** Percentage of integrals for which the routine reported success although the relative error was larger than 1%. Left: marginal likelihood of a binomial observation with a uniform prior, for 200 random event counts at each sample size. Right: equal mixture of a beta(2, 2) density and a normal density on (0, 1), for 200 random means at each standard deviation (sd). The requested relative error was 1e-8 for all routines." width="100%" />
+<p class="caption">
+<strong>Figure 1.</strong> Percentage of integrals for which the routine
+reported success although the relative error was larger than 1%. Left:
+marginal likelihood of a binomial observation with a uniform prior, for
+200 random event counts at each sample size. Right: equal mixture of a
+beta(2, 2) density and a normal density on (0, 1), for 200 random means
+at each standard deviation (sd). The requested relative error was 1e-8
+for all routines.
+</p>
+</div>
+<p>At a standard deviation of 1/1000 of the range,
+<code>integrate()</code> and <code>hcubature()</code> were silently
+wrong in 90% and 92% of the integrals, compared with 0% for
+<code>safequad1d()</code>. However, <code>safequad1d()</code> also
+starts to miss peaks when their standard deviation is smaller than
+1/1000 of the range. It missed 52% of them at about 1/3000 and 88% at
+1/10000. The protection is better but it is limited, and we return to
+this limitation below.</p>
+</div>
+</div>
+<div id="error-estimates" class="section level1">
+<h1>Error estimates</h1>
+<p>An error estimate is useful only if it says something about the
+actual error. We generated random integrals with known exact values from
+four families: (a) an equal mixture of two normal densities on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0, 1)</annotation></semantics></math>,
+which is smooth; (b) the expected value of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>max</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>Z</mi><mo>−</mo><mi>k</mi><mo>,</mo><mn>0</mn><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">\max(Z - k, 0)</annotation></semantics></math>
+for a standard normal variable
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>Z</mi><annotation encoding="application/x-tex">Z</annotation></semantics></math>,
+which has a kink at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>;
+(c) the probability
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mrow><mo stretchy="true" form="prefix">(</mo><mi>Z</mi><mo>&gt;</mo><mi>k</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow><annotation encoding="application/x-tex">P(Z &gt; k)</annotation></semantics></math>,
+computed with an indicator function that jumps at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>;
+and (d) a beta density without its constant, which has a singularity at
+0. Figure 2 plots the reported error against the actual error, both
+relative to the exact value.</p>
+<div class="figure" style="text-align: center">
+<img src="data:image/png;base64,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" alt="**Figure 2.** Reported error against actual error, both relative to the exact value, for 60 random integrals from each of four families: a smooth mixture of two normal densities, an integrand with a kink, one with a jump, and one with a singularity at an end of the range. Only results that the routine reported as successful are shown. On the diagonal line, the reported error equals the actual error. Below the line, the reported error is too small. Actual errors smaller than rounding error are shown at 1.1e-16, so a perfect routine would have all of its points in the lower left corner. The dashed line is the requested relative error of 1e-8." width="100%" />
+<p class="caption">
+<strong>Figure 2.</strong> Reported error against actual error, both
+relative to the exact value, for 60 random integrals from each of four
+families: a smooth mixture of two normal densities, an integrand with a
+kink, one with a jump, and one with a singularity at an end of the
+range. Only results that the routine reported as successful are shown.
+On the diagonal line, the reported error equals the actual error. Below
+the line, the reported error is too small. Actual errors smaller than
+rounding error are shown at 1.1e-16, so a perfect routine would have all
+of its points in the lower left corner. The dashed line is the requested
+relative error of 1e-8.
+</p>
+</div>
+<p>All three routines reported success for all of these integrals. For
+smooth integrands, the errors reported by <code>integrate()</code> and
+<code>hcubature()</code> are several orders of magnitude larger than the
+actual errors. Such an estimate is safe, but it does not tell us how
+accurate the result is. For integrands with a jump, the reported error
+can be too small: this happened in 13% of the results of
+<code>integrate()</code> and in 13% of those of
+<code>hcubature()</code>. The largest actual errors were 8e-05 for
+<code>integrate()</code> and 1e-04 for <code>hcubature()</code>,
+although both routines reported an error below 1e-8.</p>
+<p>The actual error of <code>safequad1d()</code> was smaller than 1e-15
+for all of the integrals, so all of its results lie at the left edge of
+the figure. The reason is that <code>safequad1d()</code> locates the
+kink or the jump and splits the range there, whereas the other two
+routines divide the range repeatedly at points that do not coincide with
+the kink or the jump. The reported error of <code>safequad1d()</code>
+was never too small in this example.</p>
+<p>If the reported error were equal to the actual error, the results of
+<code>safequad1d()</code> would all be in the lower left corner, where
+the diagonal line begins. The integrands with a singularity and most of
+the smooth ones are close to this corner. For a kink or a jump on the
+real line, however, the reported error is often larger than the actual
+error by several orders of magnitude. The rule that is used for these
+integrals converges very fast: when the step is halved, the number of
+correct digits increases by a large factor. The reported error is based
+mainly on the previous steps, so it describes an accuracy that the
+result has already surpassed. A smaller tolerance leads to one more
+step, which confirms the accuracy of the result.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>call.value <span class="ot">&lt;-</span> <span class="cf">function</span>(x) <span class="fu">pmax</span>(x <span class="sc">-</span> <span class="fl">0.37</span>, <span class="dv">0</span>) <span class="sc">*</span> <span class="fu">dnorm</span>(x)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>exact <span class="ot">&lt;-</span> <span class="fu">dnorm</span>(<span class="fl">0.37</span>) <span class="sc">-</span> <span class="fl">0.37</span> <span class="sc">*</span> <span class="fu">pnorm</span>(<span class="sc">-</span><span class="fl">0.37</span>)</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>tolerances <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="fl">1e-2</span>, <span class="fl">1e-8</span>, <span class="fl">1e-12</span>)</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="fu">t</span>(<span class="fu">sapply</span>(tolerances, <span class="cf">function</span>(tol) {</span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>  r <span class="ot">&lt;-</span> <span class="fu">safequad1d</span>(call.value, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">rel.tol =</span> tol)</span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>  <span class="fu">c</span>(<span class="at">tolerance =</span> tol, <span class="at">actual =</span> <span class="fu">abs</span>(r<span class="sc">$</span>value <span class="sc">-</span> exact), <span class="at">reported =</span> r<span class="sc">$</span>abs.error,</span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>    <span class="at">evaluations =</span> r<span class="sc">$</span>evaluations)</span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>}))</span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a><span class="co">#&gt;      tolerance       actual     reported evaluations</span></span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a><span class="co">#&gt; [1,]     1e-02 1.387779e-15 1.329924e-05         925</span></span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a><span class="co">#&gt; [2,]     1e-08 2.775558e-17 3.879329e-13        1003</span></span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a><span class="co">#&gt; [3,]     1e-12 0.000000e+00 3.340429e-16        1173</span></span></code></pre></div>
+<p>The 16,400 integrals that we mentioned in the introduction are random
+integrals from 82 families, and all three routines were asked for a
+relative error of 1e-8. Among the results reported as successful, the
+reported error was too small in 0.2% for <code>safequad1d()</code> and
+in 5% for both <code>integrate()</code> and <code>hcubature()</code>.
+The reported error was larger than the actual error by a median factor
+of about 40 for <code>safequad1d()</code>, 2400 for
+<code>integrate()</code> and 3300 for <code>hcubature()</code>. The
+reported error of <code>safequad1d()</code> should therefore be regarded
+as a cautious estimate of the actual error.</p>
+</div>
+<div id="divergent-integrals" class="section level1">
+<h1>Divergent integrals</h1>
+<p>An integral that does not exist has no correct value, so the only
+correct answer is a warning. The most troublesome cases are those in
+which two divergent halves cancel. The mean of a Cauchy distribution is
+the best-known example.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>cauchy.mean <span class="ot">&lt;-</span> <span class="cf">function</span>(x) x <span class="sc">*</span> <span class="fu">dcauchy</span>(x, <span class="at">location =</span> <span class="dv">1</span>)</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="fu">integrate</span>(cauchy.mean, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>)</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="co">#&gt; 1 with absolute error &lt; 2.9e-07</span></span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="fu">safequad1d</span>(cauchy.mean, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">stop.on.error =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="co">#&gt; NaN with estimated error Inf</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a><span class="co">#&gt; Note: the integral is probably divergent</span></span></code></pre></div>
+<p>The value 1 is the center of the distribution, which seems plausible,
+but the mean does not exist. Table 1 shows the results for this integral
+and for five others that diverge.</p>
+<table>
+<caption><strong>Table 1.</strong> Results for six integrals that
+diverge. A result marked OK was reported as successful, which is wrong
+for a divergent integral. A flagged result came with an error or a
+warning.</caption>
+<colgroup>
+<col width="44%" />
+<col width="18%" />
+<col width="15%" />
+<col width="21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left"></th>
+<th align="left">integrate()</th>
+<th align="left">hcubature()</th>
+<th align="left">safequad1d()</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Mean of a Cauchy(1, 1) distribution</td>
+<td align="left">1 (<strong>OK</strong>)</td>
+<td align="left">1 (<strong>OK</strong>)</td>
+<td align="left">no value (flagged)</td>
+</tr>
+<tr class="even">
+<td align="left">Variance of a t distribution with 2 df</td>
+<td align="left">496 (flagged)</td>
+<td align="left">71.3 (<strong>OK</strong>)</td>
+<td align="left">Inf (flagged)</td>
+</tr>
+<tr class="odd">
+<td align="left">1 / (x - 0.3) on (0, 1)</td>
+<td align="left">0.847 (flagged)</td>
+<td align="left">Inf (flagged)</td>
+<td align="left">no value (flagged)</td>
+</tr>
+<tr class="even">
+<td align="left">1 / x on (0, 1)</td>
+<td align="left">700 (flagged)</td>
+<td align="left">Inf (flagged)</td>
+<td align="left">Inf (flagged)</td>
+</tr>
+<tr class="odd">
+<td align="left">x^(-1.5) on (0, 1)</td>
+<td align="left">-2 (flagged)</td>
+<td align="left">Inf (flagged)</td>
+<td align="left">Inf (flagged)</td>
+</tr>
+<tr class="even">
+<td align="left">1 / (1 + x) on (0, Inf)</td>
+<td align="left">699 (flagged)</td>
+<td align="left">36.3 (<strong>OK</strong>)</td>
+<td align="left">Inf (flagged)</td>
+</tr>
+</tbody>
+</table>
+<p>The function <code>integrate()</code> flags 5 of the 6 integrals, but
+it accepts the mean of the Cauchy distribution. The routine
+<code>hcubature()</code> flags 3 of them. In contrast,
+<code>safequad1d()</code> examines each end of the range and each side
+of a singularity separately. It reports that the integral is probably
+divergent, and it returns <code>Inf</code> when the divergent parts have
+the same sign.</p>
+</div>
+<div id="two-dimensions" class="section level1">
+<h1>Two dimensions</h1>
+<p>The package <code>cubature</code> can integrate over rectangles in
+any number of dimensions, whereas <code>safequad</code> is limited to
+two. Here is an example that shows why a separate routine for two
+dimensions can be useful. The integrand is the density of a standard
+bivariate normal distribution with correlation 0.99, and the integral
+over the square
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mrow><mo stretchy="true" form="prefix">(</mo><mo>−</mo><mn>8</mn><mo>,</mo><mn>8</mn><mo stretchy="true" form="postfix">)</mo></mrow><mn>2</mn></msup><annotation encoding="application/x-tex">(-8, 8)^2</annotation></semantics></math>
+is 1 to about 15 digits.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>rho <span class="ot">&lt;-</span> <span class="fl">0.99</span></span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>bivariate <span class="ot">&lt;-</span> <span class="cf">function</span>(x, y) {</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>  <span class="fu">exp</span>(<span class="sc">-</span>(x<span class="sc">^</span><span class="dv">2</span> <span class="sc">-</span> <span class="dv">2</span> <span class="sc">*</span> rho <span class="sc">*</span> x <span class="sc">*</span> y <span class="sc">+</span> y<span class="sc">^</span><span class="dv">2</span>) <span class="sc">/</span> (<span class="dv">2</span> <span class="sc">*</span> (<span class="dv">1</span> <span class="sc">-</span> rho<span class="sc">^</span><span class="dv">2</span>))) <span class="sc">/</span> (<span class="dv">2</span> <span class="sc">*</span> pi <span class="sc">*</span> <span class="fu">sqrt</span>(<span class="dv">1</span> <span class="sc">-</span> rho<span class="sc">^</span><span class="dv">2</span>))</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>}</span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>square <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="sc">-</span><span class="dv">8</span>, <span class="dv">8</span>)</span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>r <span class="ot">&lt;-</span> cubature<span class="sc">::</span><span class="fu">hcubature</span>(<span class="cf">function</span>(x) <span class="fu">bivariate</span>(x[<span class="dv">1</span>], x[<span class="dv">2</span>]), <span class="fu">c</span>(<span class="sc">-</span><span class="dv">8</span>, <span class="sc">-</span><span class="dv">8</span>), <span class="fu">c</span>(<span class="dv">8</span>, <span class="dv">8</span>),</span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>                         <span class="at">tol =</span> rel.tol)</span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a><span class="fu">c</span>(<span class="at">value =</span> r<span class="sc">$</span>integral, <span class="at">reported.error =</span> r<span class="sc">$</span>error, <span class="at">code =</span> r<span class="sc">$</span>returnCode)</span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a><span class="co">#&gt;          value reported.error           code </span></span>
+<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a><span class="co">#&gt;   7.281264e-01   7.280570e-09   0.000000e+00</span></span>
+<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a><span class="fu">safequad2d</span>(bivariate, square, square)</span>
+<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a><span class="co">#&gt; 1 with estimated error 3.4e-14</span></span></code></pre></div>
+<p>The value from <code>hcubature()</code> is 0.728, although the
+routine reported success with an error of 7e-09. The density is
+concentrated in a thin ridge along the diagonal. In some of the
+subregions, all or nearly all of the points used by
+<code>hcubature()</code> lie off the ridge, so the estimated error of
+these subregions is almost 0 and they are not divided further. The
+routine <code>cuhre()</code> does not have this problem here, as Table 2
+shows.</p>
+<p>Table 2 has further examples. For <code>integrate()</code>, we nest
+two calls and use a relative tolerance of 1e-10 for the inner integral.
+The region of the Dirichlet example is a triangle;
+<code>safequad2d()</code> accepts limits of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+that depend on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>x</mi><annotation encoding="application/x-tex">x</annotation></semantics></math>,
+and for <code>cubature</code> we transformed the triangle to a
+square.</p>
+<table>
+<caption><strong>Table 2.</strong> Actual relative errors for eight
+integrals in two dimensions. The requested relative error was 1e-8, with
+at most one million evaluations for hcubature() and cuhre(). Bold: the
+relative error is larger than 1e-6 although the routine reported
+success. Flagged: the routine did not report success. Errors smaller
+than rounding error are shown as 1e-16.</caption>
+<colgroup>
+<col width="47%" />
+<col width="15%" />
+<col width="13%" />
+<col width="13%" />
+<col width="10%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left"></th>
+<th align="left">nested integrate()</th>
+<th align="left">hcubature()</th>
+<th align="left">cuhre()</th>
+<th align="left">safequad2d()</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">exp(xy) on the unit square</td>
+<td align="left">1e-16</td>
+<td align="left">3e-11</td>
+<td align="left">2e-15</td>
+<td align="left">4e-16</td>
+</tr>
+<tr class="even">
+<td align="left">Dirichlet(2, 1.5, 2) kernel on a triangle</td>
+<td align="left">1e-12</td>
+<td align="left">4e-11</td>
+<td align="left">8e-11</td>
+<td align="left">5e-13</td>
+</tr>
+<tr class="odd">
+<td align="left">Bivariate normal, correlation 0.99, first quadrant</td>
+<td align="left">3e-12</td>
+<td align="left"><strong>2e-02</strong></td>
+<td align="left">1e-10</td>
+<td align="left">1e-15</td>
+</tr>
+<tr class="even">
+<td align="left">Bivariate normal, correlation 0.99, centered at (100,
+-50)</td>
+<td align="left"><strong>1e+00</strong></td>
+<td align="left"><strong>1e+00</strong></td>
+<td align="left"><strong>1e+00</strong></td>
+<td align="left">1e-15</td>
+</tr>
+<tr class="odd">
+<td align="left">P(X &lt; Y) for two normals, with an indicator</td>
+<td align="left">failed (flagged)</td>
+<td align="left">2e-06 (flagged)</td>
+<td align="left">2e-06 (flagged)</td>
+<td align="left">2e-16</td>
+</tr>
+<tr class="even">
+<td align="left">Mean of |X - Y| for two normals</td>
+<td align="left">3e-08</td>
+<td align="left">1e-09</td>
+<td align="left">5e-10 (flagged)</td>
+<td align="left">2e-16</td>
+</tr>
+<tr class="odd">
+<td align="left">1 / sqrt(x^2 + y^2) on the unit square</td>
+<td align="left">2e-16</td>
+<td align="left">4e-10</td>
+<td align="left">7e-11</td>
+<td align="left">7e-15</td>
+</tr>
+<tr class="even">
+<td align="left">1 + normal peak with sd 0.002 on the unit square</td>
+<td align="left"><strong>5e-01</strong></td>
+<td align="left"><strong>5e-01</strong></td>
+<td align="left"><strong>5e-01</strong></td>
+<td align="left">3e-10</td>
+</tr>
+</tbody>
+</table>
+<p>All routines are accurate for the smooth integrand in the first row.
+The results of <code>safequad2d()</code> were accurate in all eight
+rows. A bivariate normal density that is not centered near the origin
+was missed by the other three routines, and all of them returned 0 with
+a reported error of 0. The indicator function and the absolute value
+have a jump or a kink along the diagonal. Although
+<code>safequad2d()</code> handles them well, we recommend that known
+edges be put into the limits, as in
+<code>ylim = function(x) c(x, Inf)</code>. The last row is a favorable
+case for <code>safequad2d()</code>: it can also miss a narrow peak on a
+visible background, and its help page describes how often this happened
+in our tests.</p>
+</div>
+<div id="a-statistical-example-random-effects-models" class="section level1">
+<h1>A statistical example: random-effects models</h1>
+<p>The likelihood of a random-effects model is a product of integrals,
+one for each cluster. Let us suppose that
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+of the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>
+subjects in a cluster have an event, and that the log odds of the event
+are
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>b</mi><mo>+</mo><mi>σ</mi><mi>z</mi></mrow><annotation encoding="application/x-tex">b + \sigma z</annotation></semantics></math>,
+where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>b</mi><annotation encoding="application/x-tex">b</annotation></semantics></math>
+is a fixed intercept and the random effect
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>
+has a standard normal distribution. The likelihood of the cluster is
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mo>∫</mo><mrow><mo>−</mo><mi>∞</mi></mrow><mi>∞</mi></msubsup><mrow><mo stretchy="true" form="prefix">(</mo><mfrac linethickness="0"><mi>n</mi><mi>y</mi></mfrac><mo stretchy="true" form="postfix">)</mo></mrow><mi>p</mi><msup><mrow><mo stretchy="true" form="prefix">(</mo><mi>z</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>y</mi></msup><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>−</mo><mi>p</mi><mrow><mo stretchy="true" form="prefix">(</mo><mi>z</mi><mo stretchy="true" form="postfix">)</mo></mrow><msup><mo stretchy="false" form="postfix">}</mo><mrow><mi>n</mi><mo>−</mo><mi>y</mi></mrow></msup><mi>ϕ</mi><mrow><mo stretchy="true" form="prefix">(</mo><mi>z</mi><mo stretchy="true" form="postfix">)</mo></mrow><mspace width="0.167em"></mspace><mi>d</mi><mi>z</mi><mo>,</mo><mspace width="2.0em"></mspace><mi>p</mi><mrow><mo stretchy="true" form="prefix">(</mo><mi>z</mi><mo stretchy="true" form="postfix">)</mo></mrow><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>b</mi><mo>+</mo><mi>σ</mi><mi>z</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow></msup></mrow></mfrac><mo>,</mo></mrow><annotation encoding="application/x-tex">
+\int_{-\infty}^{\infty} \binom{n}{y} p(z)^y \{1 - p(z)\}^{n - y} \phi(z) \, dz,
+\qquad p(z) = \frac{1}{1 + e^{-(b + \sigma z)}},
+</annotation></semantics></math> where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>
+is the standard normal density. Gauss-Hermite quadrature is commonly
+used for such integrals. It evaluates the binomial probability at a
+fixed set of values of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>z</mi><annotation encoding="application/x-tex">z</annotation></semantics></math>.
+However, the integrand has a peak whose position depends on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+and whose width decreases with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>,
+so that the fixed points can miss the peak in a large cluster. Adaptive
+Gauss-Hermite quadrature (Liu and Pierce, 1994) solves this problem: it
+first finds the mode of the integrand and its curvature there, and then
+centers and scales the points accordingly.</p>
+<p>We can also find the mode first and then use
+<code>safequad1d()</code>. With <code>log.f = TRUE</code>, the function
+that we supply returns the logarithm of the integrand, and the search
+for the modes is automatic. The result is the logarithm of the integral,
+which is what we need for a log-likelihood. Here is an example of a
+cluster with ten million subjects.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>log.integrand <span class="ot">&lt;-</span> <span class="cf">function</span>(z, y, n, b, sigma) {</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>  <span class="fu">dbinom</span>(y, n, <span class="fu">plogis</span>(b <span class="sc">+</span> sigma <span class="sc">*</span> z), <span class="at">log =</span> <span class="cn">TRUE</span>) <span class="sc">+</span> <span class="fu">dnorm</span>(z, <span class="at">log =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>}</span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="fu">safequad1d</span>(log.integrand, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">y =</span> <span class="dv">4123456</span>, <span class="at">n =</span> <span class="fl">1e7</span>, <span class="at">b =</span> <span class="fl">0.5</span>, <span class="at">sigma =</span> <span class="dv">1</span>,</span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>           <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; log of the integral: -15.98442 with estimated error 2e-09</span></span></code></pre></div>
+<p>The logarithm has a second advantage. The likelihood of a few
+thousand observations is often smaller than the smallest number that can
+be represented in double precision, so that it is 0 for all values of
+the parameter, although its logarithm is not a problem.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>x <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">2000</span>, <span class="at">mean =</span> <span class="dv">5</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>log.posterior <span class="ot">&lt;-</span> <span class="cf">function</span>(mu) {</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>  log.lik <span class="ot">&lt;-</span> <span class="fu">vapply</span>(mu, <span class="cf">function</span>(m) <span class="fu">sum</span>(<span class="fu">dnorm</span>(x, m, <span class="at">log =</span> <span class="cn">TRUE</span>)), <span class="dv">0</span>)</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>  log.lik <span class="sc">+</span> <span class="fu">dnorm</span>(mu, <span class="dv">0</span>, <span class="dv">10</span>, <span class="at">log =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a>}</span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="fu">exp</span>(<span class="fu">log.posterior</span>(<span class="fu">mean</span>(x)))</span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="co">#&gt; [1] 0</span></span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a><span class="fu">safequad1d</span>(log.posterior, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">#&gt; log of the integral: -2919.34 with estimated error 1.6e-10</span></span></code></pre></div>
+<p>Table 3 compares the methods for clusters of increasing size.
+Gauss-Hermite quadrature with 20 or 50 points is accurate for clusters
+of 10 subjects. For clusters of 100 subjects, however, the error of the
+log-likelihood of a single cluster can be as large as 0.5 with 20
+points, and it increases rapidly with the cluster size. The function
+<code>integrate()</code> is accurate up to a cluster size of 1000, but
+it misses the peak in some of the larger clusters. Adaptive
+Gauss-Hermite quadrature and <code>safequad1d()</code> are accurate for
+all of the cluster sizes.</p>
+<table style="width:100%;">
+<caption><strong>Table 3.</strong> Largest absolute error of the
+log-likelihood of a cluster among 100 random clusters of each size
+(rows), for a logistic model with a random intercept. The standard
+deviation of the random intercept is 1, and the fixed intercept is
+uniform on (-2, 2). “Fails” means that the likelihood was computed as 0;
+these clusters are left out of the largest error. Adaptive: adaptive
+Gauss-Hermite quadrature. The requested relative error of integrate()
+and of safequad1d() with log.f = TRUE was 1e-8. The reference values
+were computed with the trapezoidal rule and 40,001 points around the
+mode.</caption>
+<colgroup>
+<col width="9%" />
+<col width="22%" />
+<col width="22%" />
+<col width="16%" />
+<col width="16%" />
+<col width="11%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left"></th>
+<th align="left">Gauss-Hermite, 20 points</th>
+<th align="left">Gauss-Hermite, 50 points</th>
+<th align="left">Adaptive, 7 points</th>
+<th align="left">integrate()</th>
+<th align="left">safequad1d()</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">10</td>
+<td align="left">6e-05</td>
+<td align="left">5e-10</td>
+<td align="left">4e-05</td>
+<td align="left">5e-14</td>
+<td align="left">4e-14</td>
+</tr>
+<tr class="even">
+<td align="left">100</td>
+<td align="left">0.5</td>
+<td align="left">0.04</td>
+<td align="left">4e-05</td>
+<td align="left">3e-11</td>
+<td align="left">2e-12</td>
+</tr>
+<tr class="odd">
+<td align="left">1,000</td>
+<td align="left">12</td>
+<td align="left">4.4</td>
+<td align="left">2e-06</td>
+<td align="left">2e-11</td>
+<td align="left">2e-12</td>
+</tr>
+<tr class="even">
+<td align="left">100,000</td>
+<td align="left">1,500</td>
+<td align="left">510</td>
+<td align="left">5e-12</td>
+<td align="left">140 (fails in 2%)</td>
+<td align="left">5e-12</td>
+</tr>
+<tr class="odd">
+<td align="left">10,000,000</td>
+<td align="left">150,000</td>
+<td align="left">52,000</td>
+<td align="left">1e-10</td>
+<td align="left">690 (fails in 76%)</td>
+<td align="left">1e-10</td>
+</tr>
+</tbody>
+</table>
+<p>We recommend adaptive Gauss-Hermite quadrature for fitting models of
+this kind because it needs very few evaluations. However, it relies on a
+single mode and on an integrand that resembles a normal density near
+this mode. For example, let us suppose that the observations -5.3, -5,
+-4.7, 5.2, 5.5 and 5.8 have a Cauchy distribution with an unknown center
+and scale 0.5, and that the prior of the center is normal with mean 0
+and standard deviation 10. The posterior density has two modes. Adaptive
+Gauss-Hermite quadrature with 15 points finds only one of them, and its
+marginal likelihood has a relative error of 49%. The relative error of
+<code>safequad1d()</code> with <code>log.f = TRUE</code> is 2e-11. The
+user of <code>safequad1d()</code> does not have to choose the number of
+points or know the number of modes, and the result comes with an error
+estimate. Therefore, <code>safequad1d()</code> is also useful for
+checking whether a faster approximation is adequate.</p>
+<p>Gauss-Laguerre quadrature is used in the same way for random effects
+that have a gamma distribution. Let us suppose that the count
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+has a Poisson distribution with mean
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>μ</mi><mi>g</mi></mrow><annotation encoding="application/x-tex">\mu g</annotation></semantics></math>,
+where the random effect
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>
+has a gamma distribution with shape
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+and mean 1. The likelihood is
+<math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msubsup><mo>∫</mo><mn>0</mn><mi>∞</mi></msubsup><mfrac><mrow><msup><mrow><mo stretchy="true" form="prefix">(</mo><mi>μ</mi><mi>g</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>y</mi></msup><msup><mi>e</mi><mrow><mo>−</mo><mi>μ</mi><mi>g</mi></mrow></msup></mrow><mrow><mi>y</mi><mi>!</mi></mrow></mfrac><mspace width="0.167em"></mspace><mfrac><mrow><msup><mi>a</mi><mi>a</mi></msup><msup><mi>g</mi><mrow><mi>a</mi><mo>−</mo><mn>1</mn></mrow></msup><msup><mi>e</mi><mrow><mo>−</mo><mi>a</mi><mi>g</mi></mrow></msup></mrow><mrow><mi>Γ</mi><mrow><mo stretchy="true" form="prefix">(</mo><mi>a</mi><mo stretchy="true" form="postfix">)</mo></mrow></mrow></mfrac><mspace width="0.167em"></mspace><mi>d</mi><mi>g</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">
+\int_0^{\infty} \frac{(\mu g)^y e^{-\mu g}}{y!} \,
+\frac{a^a g^{a - 1} e^{-a g}}{\Gamma(a)} \, dg .
+</annotation></semantics></math> It is known exactly because
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>y</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>
+has a negative binomial distribution. The generalized Gauss-Laguerre
+rule uses the gamma density as its weight function, and it evaluates the
+Poisson probability at a fixed set of values of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>g</mi><annotation encoding="application/x-tex">g</annotation></semantics></math>.
+Table 4 shows the errors for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>a</mi><mo>=</mo><mn>0.5</mn></mrow><annotation encoding="application/x-tex">a = 0.5</annotation></semantics></math>.
+The conclusions are the same as those from Table 3: the fixed points
+miss the peak when the mean count is large, whereas
+<code>safequad1d()</code> is accurate for all of the mean counts.</p>
+<table>
+<caption><strong>Table 4.</strong> Largest absolute error of the
+log-likelihood of a count among 100 random counts for each mean count
+(rows), for a Poisson model with a gamma random effect that has shape
+0.5 and mean 1. The exact values are from the negative binomial
+distribution. “Fails” means that the likelihood was computed as 0; these
+counts are left out of the largest error. The Gauss-Laguerre rules are
+of the generalized type, with the gamma density as the weight function.
+The requested relative error of integrate() and of safequad1d() with
+log.f = TRUE was 1e-8.</caption>
+<colgroup>
+<col width="10%" />
+<col width="27%" />
+<col width="27%" />
+<col width="20%" />
+<col width="13%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left"></th>
+<th align="left">Gauss-Laguerre, 20 points</th>
+<th align="left">Gauss-Laguerre, 50 points</th>
+<th align="left">integrate()</th>
+<th align="left">safequad1d()</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">1</td>
+<td align="left">4e-06</td>
+<td align="left">4e-15</td>
+<td align="left">1e-12</td>
+<td align="left">1e-15</td>
+</tr>
+<tr class="even">
+<td align="left">10</td>
+<td align="left">0.4</td>
+<td align="left">0.02</td>
+<td align="left">2e-12</td>
+<td align="left">1e-14</td>
+</tr>
+<tr class="odd">
+<td align="left">100</td>
+<td align="left">10</td>
+<td align="left">3.5</td>
+<td align="left">2e-11</td>
+<td align="left">7e-15</td>
+</tr>
+<tr class="even">
+<td align="left">10,000</td>
+<td align="left">1,200</td>
+<td align="left">470</td>
+<td align="left">92 (fails in 3%)</td>
+<td align="left">2e-13</td>
+</tr>
+<tr class="odd">
+<td align="left">1,000,000</td>
+<td align="left">120,000</td>
+<td align="left">48,000</td>
+<td align="left">680 (fails in 85%)</td>
+<td align="left">2e-12</td>
+</tr>
+</tbody>
+</table>
+<p>The function <code>safequad2d()</code> has the same option for models
+with two parameters or two random effects. It finds the mode, and then
+it centers, scales and tilts the variables according to the curvature at
+the mode. Here is the marginal likelihood of 10,000 normal observations
+with unknown mean and standard deviation, which have a normal and an
+exponential prior.</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">2</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>x <span class="ot">&lt;-</span> <span class="fu">rnorm</span>(<span class="dv">10000</span>, <span class="at">mean =</span> <span class="dv">3</span>, <span class="at">sd =</span> <span class="dv">2</span>)</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>n <span class="ot">&lt;-</span> <span class="fu">length</span>(x)</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>sum.squares <span class="ot">&lt;-</span> <span class="fu">sum</span>((x <span class="sc">-</span> <span class="fu">mean</span>(x))<span class="sc">^</span><span class="dv">2</span>)</span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>log.posterior2 <span class="ot">&lt;-</span> <span class="cf">function</span>(mu, sigma) {</span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a>  <span class="sc">-</span>n <span class="sc">/</span> <span class="dv">2</span> <span class="sc">*</span> <span class="fu">log</span>(<span class="dv">2</span> <span class="sc">*</span> pi <span class="sc">*</span> sigma<span class="sc">^</span><span class="dv">2</span>) <span class="sc">-</span></span>
+<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a>    (sum.squares <span class="sc">+</span> n <span class="sc">*</span> (<span class="fu">mean</span>(x) <span class="sc">-</span> mu)<span class="sc">^</span><span class="dv">2</span>) <span class="sc">/</span> (<span class="dv">2</span> <span class="sc">*</span> sigma<span class="sc">^</span><span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a>    <span class="fu">dnorm</span>(mu, <span class="dv">0</span>, <span class="dv">10</span>, <span class="at">log =</span> <span class="cn">TRUE</span>) <span class="sc">+</span> <span class="fu">dexp</span>(sigma, <span class="dv">1</span>, <span class="at">log =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a>}</span>
+<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="fu">safequad2d</span>(log.posterior2, <span class="fu">c</span>(<span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>), <span class="fu">c</span>(<span class="dv">0</span>, <span class="cn">Inf</span>), <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; log of the integral: -21128.72 with estimated error 5.1e-10</span></span></code></pre></div>
+</div>
+<div id="what-the-protection-costs" class="section level1">
+<h1>What the protection costs</h1>
+<p>The price of the protection is additional evaluations of the
+integrand. Table 5 shows the number of evaluations for a few integrals
+from this vignette.</p>
+<table>
+<caption><strong>Table 5.</strong> Number of evaluations of the
+integrand for four integrals in one dimension (first four rows) and four
+in two dimensions. The column safequad refers to safequad1d() and
+safequad2d(), and integrate() is nested in two dimensions. The requested
+relative error was 1e-8. Some of these results are inaccurate; see Table
+2.</caption>
+<colgroup>
+<col width="55%" />
+<col width="13%" />
+<col width="13%" />
+<col width="8%" />
+<col width="9%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left"></th>
+<th align="right">integrate()</th>
+<th align="right">hcubature()</th>
+<th align="right">cuhre()</th>
+<th align="right">safequad</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">exp(x) on (0, 1)</td>
+<td align="right">21</td>
+<td align="right">15</td>
+<td align="right">-</td>
+<td align="right">177</td>
+</tr>
+<tr class="even">
+<td align="left">Normal density on the real line</td>
+<td align="right">270</td>
+<td align="right">285</td>
+<td align="right">-</td>
+<td align="right">431</td>
+</tr>
+<tr class="odd">
+<td align="left">Binomial likelihood, n = 1000, y = 412</td>
+<td align="right">315</td>
+<td align="right">345</td>
+<td align="right">-</td>
+<td align="right">177</td>
+</tr>
+<tr class="even">
+<td align="left">Jump: P(Z &gt; 0.4) with an indicator</td>
+<td align="right">1,050</td>
+<td align="right">915</td>
+<td align="right">-</td>
+<td align="right">1,214</td>
+</tr>
+<tr class="odd">
+<td align="left">exp(xy) on the unit square</td>
+<td align="right">441</td>
+<td align="right">697</td>
+<td align="right">195</td>
+<td align="right">19,227</td>
+</tr>
+<tr class="even">
+<td align="left">Dirichlet(2, 1.5, 2) kernel on a triangle</td>
+<td align="right">32,319</td>
+<td align="right">9,639</td>
+<td align="right">12,805</td>
+<td align="right">58,686</td>
+</tr>
+<tr class="odd">
+<td align="left">Bivariate normal, correlation 0.99, first quadrant</td>
+<td align="right">45,675</td>
+<td align="right">145,673</td>
+<td align="right">39,455</td>
+<td align="right">649,688</td>
+</tr>
+<tr class="even">
+<td align="left">1 / sqrt(x^2 + y^2) on the unit square</td>
+<td align="right">31,227</td>
+<td align="right">17,119</td>
+<td align="right">16,835</td>
+<td align="right">413,231</td>
+</tr>
+</tbody>
+</table>
+<p>For a simple smooth function in one dimension,
+<code>safequad1d()</code> uses about 180 evaluations where 20 to 30
+would be enough. When the integrand is a cheap vectorized function,
+these evaluations take little time because they are made in a few calls.
+On the computer that built this vignette, the integral of the normal
+density over the real line took 34 microseconds with
+<code>integrate()</code> and 36 microseconds with
+<code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
+seconds with nested <code>integrate()</code>, 1.8 seconds with
+<code>hcubature()</code>, 2.2 seconds with <code>cuhre()</code>, and 0.8
+seconds with <code>safequad2d()</code>. The comparison is different when
+each evaluation is expensive (e.g. when the integrand itself requires a
+simulation or the solution of a differential equation). The cost is then
+proportional to the number of evaluations, and <code>integrate()</code>
+or <code>cubature</code> can be many times faster. If the integrand is
+known to be smooth, <code>scan = 30</code> reduces the number of
+evaluations.</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="fu">safequad1d</span>(exp, <span class="dv">0</span>, <span class="dv">1</span>)<span class="sc">$</span>evaluations</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="co">#&gt; [1] 177</span></span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="fu">safequad1d</span>(exp, <span class="dv">0</span>, <span class="dv">1</span>, <span class="at">scan =</span> <span class="dv">30</span>)<span class="sc">$</span>evaluations</span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a><span class="co">#&gt; [1] 33</span></span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="fu">safequad2d</span>(<span class="cf">function</span>(x, y) <span class="fu">exp</span>(x <span class="sc">*</span> y), <span class="fu">c</span>(<span class="dv">0</span>, <span class="dv">1</span>), <span class="fu">c</span>(<span class="dv">0</span>, <span class="dv">1</span>), <span class="at">scan =</span> <span class="dv">30</span>)<span class="sc">$</span>evaluations</span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="co">#&gt; [1] 1089</span></span></code></pre></div>
+</div>
+<div id="where-safequad-fails" class="section level1">
+<h1>Where <code>safequad</code> fails</h1>
+<p>No method that uses a finite number of points can guarantee a correct
+result, and <code>safequad</code> can also be silently wrong. In the
+following example, the standard deviation of the peak is 1/20000 of the
+range, and the exact value is 1. The functions <code>integrate()</code>
+and <code>hcubature()</code> also fail on this example.</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>hidden <span class="ot">&lt;-</span> <span class="cf">function</span>(x) (<span class="fu">dbeta</span>(x, <span class="dv">2</span>, <span class="dv">2</span>) <span class="sc">+</span> <span class="fu">dnorm</span>(x, <span class="fl">0.7123</span>, <span class="fl">5e-5</span>)) <span class="sc">/</span> <span class="dv">2</span></span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="fu">integrate</span>(hidden, <span class="dv">0</span>, <span class="dv">1</span>)</span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a><span class="co">#&gt; 0.5 with absolute error &lt; 5.6e-15</span></span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>cubature<span class="sc">::</span><span class="fu">hcubature</span>(hidden, <span class="dv">0</span>, <span class="dv">1</span>)[<span class="fu">c</span>(<span class="st">&quot;integral&quot;</span>, <span class="st">&quot;error&quot;</span>)]</span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a><span class="co">#&gt; $integral</span></span>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a><span class="co">#&gt; [1] 0.5</span></span>
+<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a><span class="co">#&gt; $error</span></span>
+<span id="cb11-9"><a href="#cb11-9" tabindex="-1"></a><span class="co">#&gt; [1] 5.551115e-15</span></span>
+<span id="cb11-10"><a href="#cb11-10" tabindex="-1"></a><span class="fu">safequad1d</span>(hidden, <span class="dv">0</span>, <span class="dv">1</span>)</span>
+<span id="cb11-11"><a href="#cb11-11" tabindex="-1"></a><span class="co">#&gt; 0.5 with estimated error 6.9e-16</span></span>
+<span id="cb11-12"><a href="#cb11-12" tabindex="-1"></a><span class="fu">safequad1d</span>(hidden, <span class="dv">0</span>, <span class="dv">1</span>, <span class="at">points =</span> <span class="fl">0.7123</span>)</span>
+<span id="cb11-13"><a href="#cb11-13" tabindex="-1"></a><span class="co">#&gt; 1 with estimated error 2.8e-12</span></span></code></pre></div>
+<p>Without further information, all three routines miss the peak and
+return 0.5 with a very small error. When we give the position of the
+peak to <code>safequad1d()</code>, it finds the correct value.</p>
+<p>The argument <code>points</code> gives the positions of known
+difficulties, such as a narrow peak or a jump. The range is split at
+these positions, and each piece is integrated with the
+double-exponential rule (Takahasi and Mori, 1974). Since this rule
+places many points close to the ends of each piece, the peak is no
+longer missed. The position does not have to be exact, but it should be
+close to the peak: in this example, an error of 20 standard deviations
+did no harm, whereas an error of 200 standard deviations was too
+large.</p>
+<p>When the position of a peak is known, at least approximately, it
+should always be given in <code>points</code>. We often do know it,
+because the peak of a likelihood or of a posterior density is easily
+found with an optimizer. The option <code>log.f = TRUE</code> makes this
+search automatically. However, it does not help in the present example,
+because the logarithm of the integrand slopes towards the broad peak and
+does not reveal the narrow one.</p>
+<p>There are also integrals that <code>safequad</code> does not attempt.
+An integrand that oscillates and decays slowly, such as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>sin</mo><mrow><mo stretchy="true" form="prefix">(</mo><mi>x</mi><mo stretchy="true" form="postfix">)</mo></mrow><mi>/</mi><mi>x</mi></mrow><annotation encoding="application/x-tex">\sin(x) / x</annotation></semantics></math>
+on
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="true" form="prefix">(</mo><mn>0</mn><mo>,</mo><mi>∞</mi><mo stretchy="true" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(0, \infty)</annotation></semantics></math>,
+is reported as a problem and the value should not be used. The other two
+routines cannot compute this integral either.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="fu">safequad1d</span>(<span class="cf">function</span>(x) <span class="fu">sin</span>(x) <span class="sc">/</span> x, <span class="dv">0</span>, <span class="cn">Inf</span>, <span class="at">stop.on.error =</span> <span class="cn">FALSE</span>)<span class="sc">$</span>message</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a><span class="co">#&gt; [1] &quot;the integrand oscillates without decaying fast enough&quot;</span></span></code></pre></div>
+<p>QUADPACK has special routines for such integrals, but
+<code>integrate()</code> does not provide them.</p>
+</div>
+<div id="which-routine-should-we-use" class="section level1">
+<h1>Which routine should we use?</h1>
+<p>We recommend <code>safequad</code> when the integrals are computed
+without supervision (e.g. in a simulation study or inside another
+function), when the position or the width of a peak depends on the data,
+when the integrand has kinks, jumps or singularities, and when it is not
+certain that the integral exists. We also recommend it, with
+<code>log.f = TRUE</code>, for the marginal likelihood of a large
+sample. The function <code>integrate()</code> is appropriate when the
+integrand is known to be smooth and its scale is known, and it is
+preferable when each evaluation is expensive. The package
+<code>cubature</code> should be used for three or more dimensions and
+for integrands that are vectors. For two dimensions, our examples
+suggest that <code>cuhre()</code> is more reliable than
+<code>hcubature()</code> when the variables are strongly correlated.</p>
+<p>The examples in this vignette were chosen to show the differences
+among the routines, and the percentages in Figure 1 depend on this
+choice. For most integrals that arise in practice, all of the routines
+give the same answer. The advantage of <code>safequad</code> is that we
+are more likely to be told when the answer should not be trusted.</p>
+</div>
+<div id="references" class="section level1">
+<h1>References</h1>
+<p>Borchers, H. W. (2025). <em>pracma: Practical Numerical Math
+Functions</em>. R package version 2.4.6, <a href="https://CRAN.R-project.org/package=pracma" class="uri">https://CRAN.R-project.org/package=pracma</a>.</p>
+<p>Genz, A. C. and Malik, A. A. (1980). An adaptive algorithm for
+numerical integration over an N-dimensional rectangular region.
+<em>Journal of Computational and Applied Mathematics</em>
+<strong>6</strong>, 295–302.</p>
+<p>Hahn, T. (2005). Cuba: a library for multidimensional numerical
+integration. <em>Computer Physics Communications</em>
+<strong>168</strong>, 78–95.</p>
+<p>Liu, Q. and Pierce, D. A. (1994). A note on Gauss-Hermite quadrature.
+<em>Biometrika</em> <strong>81</strong>, 624–629.</p>
+<p>Narasimhan, B., Johnson, S. G., Hahn, T., Bouvier, A. and Kiêu, K.
+(2025). <em>cubature: Adaptive Multivariate Integration over
+Hypercubes</em>. R package, <a href="https://CRAN.R-project.org/package=cubature" class="uri">https://CRAN.R-project.org/package=cubature</a>.</p>
+<p>Piessens, R., de Doncker-Kapenga, E., Überhuber, C. W. and Kahaner,
+D. K. (1983). <em>QUADPACK: A Subroutine Package for Automatic
+Integration</em>. Springer, Berlin.</p>
+<p>Takahasi, H. and Mori, M. (1974). Double exponential formulas for
+numerical integration. <em>Publications of the Research Institute for
+Mathematical Sciences</em> <strong>9</strong>, 721–741.</p>
+</div>
+
+
+
+<!-- code folding -->
+
+
+
+</body>
+</html>
