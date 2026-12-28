@@ -7,6 +7,10 @@ safequad2d <- function(f, xlim, ylim, ..., rel.tol = 1e-8, abs.tol = 0,
         stop("'xlim' must be two numbers and not NA")
     if (!is.function(ylim) && (!is.numeric(ylim) || length(ylim) != 2L || anyNA(ylim)))
         stop("'ylim' must be two numbers, not NA, or a function of x that returns two numbers")
+    if (!is.numeric(rel.tol) || length(rel.tol) != 1L || is.na(rel.tol) || rel.tol < 0)
+        stop("tolerances must be non-negative numbers")
+    ## as in safequad1d(); 'inner.tol' follows if it was not given
+    rel.tol <- max(rel.tol, 50 * .Machine$double.eps)
     fun <- if (...length()) function(x, y) f(x, y, ...) else f
     run <- function(g, xlim, ylim) {
         one <- function(tol)
@@ -38,6 +42,10 @@ integral2 <- function(fun, xlim, ylim, rel.tol, abs.tol, inner.tol, scan, max.ev
     x.done <- list()
     e.done <- list()
 
+    ## a range of y without length, as for x
+    if (!is.function(ylim) && ylim[1L] == ylim[2L])
+        return(structure(list(value = 0, abs.error = 0, message = "OK", evaluations = 0,
+                              calls = 0L, points = numeric(0)), class = "safequad"))
     env <- environment()
     limits <- function(x) {
         lim <- ylim(x)

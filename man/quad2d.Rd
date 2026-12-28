@@ -19,7 +19,8 @@ safequad2d(f, xlim, ylim, \dots, rel.tol = 1e-8, abs.tol = 0,
     single value of \code{x}. They can be infinite.}
   \item{\dots}{further arguments for \code{f}.}
   \item{rel.tol, abs.tol}{relative and absolute accuracy requested. The result is
-    accepted when either is met.}
+    accepted when either is met. A relative tolerance below
+    \code{50 * .Machine$double.eps} is treated as that value.}
   \item{inner.tol}{relative accuracy of the inner integrals. It must be smaller
     than \code{rel.tol}, because their errors look like noise to the outer
     integral.}

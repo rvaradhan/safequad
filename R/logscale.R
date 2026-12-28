@@ -23,7 +23,8 @@ start.grid <- function(lower, upper, n = 171L)
 ## Returns the largest value found, the positions of the modes, and whether the range
 ## should be split there. A mode that is wide compared with the range needs no split.
 find.modes <- function(g, lower, upper, extra = NULL, flat = 0.5, max.modes = 20L,
-                       max.round = 60L, n.inner = 5L, ratio = 1.1, narrow = 0.01)
+                       max.round = 60L, n.inner = 5L, ratio = 1.1, narrow = 0.01,
+                       limit.exp = 300, decades = 20L)
 {
     x <- numeric(0)
     y <- numeric(0)
@@ -44,6 +45,49 @@ find.modes <- function(g, lower, upper, extra = NULL, flat = 0.5, max.modes = 20
     }
     if (!add(c(start.grid(lower, upper), extra)))
         stop("log of the integrand is NA or NaN at all points tried", call. = FALSE)
+    ## On an infinite range the starting points cover the distances 1e-10 to 1e10 from
+    ## the finite end, or from 0. The contribution of a range of distances is about
+    ## f times the distance. Where this product does not decrease at the outermost
+    ## point, the search continues in that direction, up to the limits of the numbers.
+    ## The same holds towards an end at 0.
+    if (!is.finite(upper - lower)) {
+        origin <- if (is.finite(lower)) lower else if (is.finite(upper)) upper else 0
+        steps <- seq_len(4L * decades) / 4
+        ## 'last' and 'previous' are the indices of the outermost point and its neighbor
+        extend <- function(last, previous, outward) {
+            d <- abs(x[c(last, previous)] - origin)
+            v <- y[c(last, previous)] + log(d)
+            if (!all(is.finite(v)) || d[1L] == 0 || !(v[1L] >= v[2L]))
+                return(FALSE)
+            e <- log10(d[1L])
+            if (outward && e >= limit.exp || !outward && e <= -limit.exp)
+                return(FALSE)
+            new <- if (outward) 10^pmin(e + steps, limit.exp) else 10^pmax(e - steps, -limit.exp)
+            add(origin + sign(x[last] - origin) * unique(new))
+        }
+        for (round in seq_len(2L * (limit.exp %/% decades))) {
+            n <- length(x)
+            if (n < 3L)
+                break
+            more <- FALSE
+            if (is.finite(lower)) {
+                more <- extend(n, n - 1L, TRUE)
+                if (origin == 0)
+                    more <- extend(1L, 2L, FALSE) || more
+            } else if (is.finite(upper)) {
+                more <- extend(1L, 2L, TRUE)
+                if (origin == 0) {
+                    n <- length(x)
+                    more <- extend(n, n - 1L, FALSE) || more
+                }
+            } else {
+                more <- extend(n, n - 1L, TRUE)
+                more <- extend(1L, 2L, TRUE) || more
+            }
+            if (!more)
+                break
+        }
+    }
     mode <- numeric(0)
     width <- numeric(0)
     edge <- logical(0)
@@ -86,13 +130,30 @@ find.modes <- function(g, lower, upper, extra = NULL, flat = 0.5, max.modes = 20
         width <- c(width, size)
         ## look for other modes at increasing distances from this one
         reach <- if (is.finite(upper - lower)) upper - lower else 1e4 * max(size, abs(at), 1)
-        step <- size * ratio^seq(0, ceiling(log(max(reach / size, 1)) / log(ratio)))
+        step <- size * ratio^seq(0, ceiling(log(min(max(reach / size, 1), 1e300)) / log(ratio)))
         add(c(at - step, at + step))
     }
     ## a mode at the outermost point is at the end of the range, not inside it
     finite <- y < Inf
+    ## Scale of a mode: the distance to the nearest point at which the logarithm is
+    ## lower by 'flat'. At a mode next to an end only one side counts, and the mode
+    ## must be level there: where the logarithm still rises, there is no scale.
+    value <- y[match(mode, x)]
+    scale <- vapply(seq_along(mode), function(j) {
+        lower.by <- is.finite(y) & y <= value[j] - flat
+        d <- abs(x[lower.by] - mode[j])
+        if (!length(d) || !is.finite(value[j]))
+            return(NA_real_)
+        if (edge[j]) {
+            i <- match(mode[j], x)
+            k <- if (i == 1L) 2L else i - 1L
+            if (length(x) < 2L || !(abs(y[i] - y[k]) < 0.1 * flat))
+                return(NA_real_)
+        }
+        min(d)
+    }, 0)
     list(top = if (any(finite)) max(y[finite]) else 0, at = mode,
-         value = y[match(mode, x)],
+         value = value, scale = scale, edge = edge,
          split = !edge & (!is.finite(upper - lower) | width < narrow * (upper - lower)))
 }
 
@@ -129,20 +190,57 @@ log.integral <- function(f, lower, upper, rel.tol, abs.tol, points, scan, max.ev
         as.double(y)
     }
     extra <- points[points > lower & points < upper]
+    ## The integrand is computed in the variable u, with x = at + width * u. On an
+    ## infinite range the rule assumes that the integrand has a scale of about 1 and
+    ## lies near the finite end or near 0, so the largest mode is moved to 0 and its
+    ## width becomes the unit.
+    at <- 0
+    width <- 1
     run <- function(split, top) {
-        h <- function(x) {
-            y <- g(x) - top
+        h <- function(u) {
+            x <- at + width * u
+            ## rounding can move a point onto an end of the range or beyond it
+            inside <- x > lower & x < upper
+            y <- rep(-Inf, length(x))
+            if (any(inside))
+                y[inside] <- g(x[inside], nan.ok = TRUE) - top
             ## limited so that a missed mode cannot overflow; Inf marks a singularity
-            y[y > 600 & y < Inf] <- 600
+            y[!is.na(y) & y > 600 & y < Inf] <- 600
             exp(y)
         }
-        integral(h, lower, upper, if (length(split)) as.double(split), rel.tol, 0, scan,
-                 max.eval)
+        r <- tryCatch(integral(h, (lower - at) / width, (upper - at) / width,
+                               if (length(split)) (as.double(split) - at) / width, rel.tol, 0,
+                               scan, max.eval),
+                      error = function(e) {
+                          ## the position in a message refers to u
+                          msg <- conditionMessage(e)
+                          key <- "non-finite function value at x = "
+                          if (startsWith(msg, key))
+                              msg <- paste0("log of the integrand is NA, NaN or Inf at x = ",
+                                            format(at + width * as.numeric(substring(msg, nchar(key) + 1L)),
+                                                   digits = 15))
+                          stop(msg, call. = FALSE)
+                      })
+        r$points <- at + width * r$points
+        r
     }
     for (i in seq_len(max.repeat)) {
         m <- find.modes(g, lower, upper, extra)
         top <- if (m$top == -Inf) 0 else m$top
         split <- m$at[m$split & m$value > top - drop]
+        at <- 0
+        width <- 1
+        if (!is.finite(upper - lower) && length(m$at)) {
+            k <- which.max(m$value)
+            end <- if (is.finite(lower)) lower else upper
+            if (is.finite(m$value[k]) && is.finite(m$scale[k]) && m$scale[k] > 0) {
+                if (!m$edge[k]) {
+                    at <- m$at[k]
+                    width <- m$scale[k]
+                } else if (is.finite(end) && end == 0 && abs(m$at[k]) < m$scale[k])
+                    width <- m$scale[k]
+            }
+        }
         res <- run(c(points, split), top)
         ## At a singularity or a cusp the position can be too inexact. Then try without
         ## it, and accept the result if the two agree within the error of the first.
@@ -159,10 +257,15 @@ log.integral <- function(f, lower, upper, rel.tol, abs.tol, points, scan, max.ev
         extra <- c(extra, seen.at)
     }
     ## The rounding errors of f are those of its largest value.
-    relative <- res$abs.error / abs(res$value) + .Machine$double.eps * abs(top)
+    ## The points at + width * u are rounded to the spacing of the numbers near 'at'.
+    ## If the mode is narrow compared with its position, the integrand is therefore
+    ## evaluated at slightly wrong points. In tests the resulting relative error was up
+    ## to 0.04 times the ratio of the spacing to the width.
+    relative <- res$abs.error / abs(res$value) + .Machine$double.eps * abs(top) +
+        0.25 * .Machine$double.eps * abs(at) / width
     if (res$message == "OK" && !isTRUE(relative <= max(rel.tol, 50 * .Machine$double.eps)))
         res$message <- too.large
-    res$value <- top + log(res$value)
+    res$value <- top + log(res$value) + log(width)
     res$abs.error <- if (is.na(relative)) Inf else if (relative < 1) -log1p(-relative) else Inf
     res$evaluations <- n.eval
     res$calls <- n.call

@@ -290,3 +290,31 @@ r <- safequad1d(function(g) dpois(0, 1e4 * g, log = TRUE) + dgamma(g, 0.1, 0.1, 
                 0, Inf, log.f = TRUE)
 stopifnot(r$message == "OK",
           abs(r$value - dnbinom(0, size = 0.1, mu = 1e4, log = TRUE)) < 1e-10)
+
+## a finite range whose length overflows used to end the R session
+r <- safequad1d(dnorm, -1e308, 1e308)
+stopifnot(r$message == "OK", abs(r$value - 1) < 1e-8)
+r <- safequad1d(function(x) rep(1, length(x)), -1e308, 7e307)
+stopifnot(r$message == "OK", abs(r$value / 1.7e308 - 1) < 1e-8)
+
+## a half line that starts at a very large number: the points that test the tail
+## must differ from the starting point
+x0 <- exp(64)
+r <- safequad1d(function(x) dlnorm(x, 65, 1), 0, Inf, points = x0)
+stopifnot(r$message == "OK", abs(r$value - 1) < 1e-8)
+r <- safequad1d(function(x) dnorm(x, 1e30, 1e29), 1e30, Inf)
+stopifnot(r$message == "OK", abs(r$value - 0.5) < 1e-8)
+## a factor that underflows does not hide a divergent integral
+diverges(function(x) x^2 * dt(x, 1.5), -Inf, Inf)
+
+## on the log scale the largest mode is centered and scaled, at any size
+for (m in c(-300, -100, 65, 100, 300)) {
+  r <- safequad1d(function(x) dlnorm(x, m, 0.5, log = TRUE), 0, Inf, log.f = TRUE)
+  stopifnot(r$message == "OK", abs(r$value) < 1e-8)
+}
+for (rate in c(1e-200, 1e-50, 1e50, 1e200)) {
+  r <- safequad1d(function(x) dgamma(x, 5, rate, log = TRUE), 0, Inf, log.f = TRUE)
+  stopifnot(r$message == "OK", abs(r$value) < 1e-8)
+}
+r <- safequad1d(function(x) dnorm(x, 1e40, 1e38, log = TRUE), -Inf, Inf, log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value) < 1e-8)

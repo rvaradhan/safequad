@@ -47,6 +47,7 @@
 #define CLOSETOL 3e-8       /* part of the integral that is worth a look   */
 #define PI_      3.14159265358979323846
 #define PI_2_    1.57079632679489661923
+#define LN2_     0.69314718055994530942   /* LN2_ is not part of standard C */
 
 #define ST_OK        0
 #define ST_LIMIT     1
@@ -271,7 +272,7 @@ static void outer(const Piece *P, int side, double at, double *u, double *du)
         double w = PI_ * sh, E = exp(-w);
         *u = w + log1p(E) - log(P->q - P->p); *du = PI_ * ch / (1 + E);
     }
-    else if (P->type == 2) { *u = PI_2_ * sh - M_LN2; *du = PI_2_ * ch; }
+    else if (P->type == 2) { *u = PI_2_ * sh - LN2_; *du = PI_2_ * ch; }
     else { *u = PI_2_ * sh; *du = PI_2_ * ch; }
 }
 
@@ -282,13 +283,23 @@ static double t_of_u(const Piece *P, double u)
         double z = u + log(P->q - P->p);
         v = (z > 30 ? z : log(expm1(z))) / PI_;
     }
-    else if (P->type == 2) v = (u + M_LN2) / PI_2_;
+    else if (P->type == 2) v = (u + LN2_) / PI_2_;
     else v = u / PI_2_;
     return asinh(v);
 }
 
 /* --------------------------------------------------------- ends: probe points */
 static const double tier[NTIER] = {1.0, 0.42, 0.16};
+
+/* On a half line that starts at a large p, a point p + d differs from p only if d
+   is well above the spacing of the numbers there. Smallest log distance of a probe
+   at the infinite end, or a negative number if there is no such limit. */
+static double far_floor(const Piece *P)
+{
+    if (P->type == 2 || P->type == 0 || P->p == 0) return -1;
+    double um = log(ldexp(ulp(P->p), 13));
+    return um > 13.0 ? um : -1;
+}
 
 static void set_probes(Piece *P, int s, int deep, int tr, double depth)
 {
@@ -306,6 +317,10 @@ static void set_probes(Piece *P, int s, int deep, int tr, double depth)
         else if (e->o == 0) u = depth * tier[tr] * dp_far[i];
         /* a nested integral over the same range must not use the same points */
         else u = -log(ldexp(ulp(e->o), 10 + 3 * i) * (depth < 1 ? 1.5 : 1));
+        if (e->inf) {
+            double um = far_floor(P);
+            if (um > 0 && u < um + 3.3 * (NPROBE - 1 - i)) u = um + 3.3 * (NPROBE - 1 - i);
+        }
         e->u[i] = u;
     }
     e->tcut = t_of_u(P, e->u[0]);
@@ -1299,7 +1314,11 @@ static int search_peaks(Batch *B, double lo, double up, double **pk)
     double *x = (double *) R_alloc(4 * XSIDE + XUNIF + 4 * XEND + 2, sizeof(double)), L = up - lo;
     int n = 0, m = 0;
     if (R_FINITE(lo) && R_FINITE(up)) {
-        for (int i = 0; i < XUNIF; i++) x[n++] = lo + L * ((i + 0.5) / XUNIF);
+        if (!R_FINITE(L)) L = DBL_MAX;                  /* up - lo overflows   */
+        for (int i = 0; i < XUNIF; i++) {
+            double fr = (i + 0.5) / XUNIF;
+            x[n++] = R_FINITE(up - lo) ? lo + L * fr : lo * (1 - fr) + up * fr;
+        }
         n = add_log(x, n, lo, 1, 1e-10 * L, 0.1 * L, XEND, lo, up);
         n = add_log(x, n, up, -1, 1e-10 * L, 0.1 * L, XEND, lo, up);
         if (lo < 0 && up > 0) {
@@ -1517,6 +1536,7 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
                         for (int m = 0; m < NPROBE; m++, pos++) {
                             E->dl[m] = E->inf ? 0 : fabs(xx[pos] - E->o);
                             if (!E->inf) E->u[m] = -log(E->dl[m]);
+                            else if (far_floor(Q) > 0 && xx[pos] != Q->p) E->u[m] = log(fabs(xx[pos] - Q->p));
                             E->h[m] = y[pos] * (E->inf ? fabs(xx[pos] - (Q->type == 2 ? 0 : Q->p)) : E->dl[m]);
                         }
                         for (int m = 0; m < E->nclose; m++, pos++) {
@@ -1579,6 +1599,29 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
                             if (ok && fin < 0) fin = tr;
                             if (ok && nz && use < 0) use = tr;
                         }
+                        /* f is exactly 0 at the two outermost points of a deeper set:
+                           the integrand has died out, so a set that lies inside the
+                           live part must not be extrapolated */
+                        if (fin >= 0 && use > fin) {
+                            const double *yf = y + pos + (NTIER - 1 - fin) * NPROBE;
+                            if (yf[0] == 0 && yf[1] == 0) {
+                                /* A factor of f can also underflow while f itself
+                                   decays slowly or grows. The integrand has died out
+                                   only if its outermost nonzero value is negligible. */
+                                double ref = E->inf ? (Q->type == 2 ? 0 : Q->p) : E->o;
+                                double uo = 0, ho = 0, hmx = 0;
+                                int any = 0;
+                                for (int pass = 0; pass < 2; pass++)
+                                    for (int i = (NTIER - 1 - fin) * NPROBE; i < NTIER * NPROBE; i++) {
+                                        double v = y[pos + i], dist = fabs(xx[pos + i] - ref);
+                                        if (!R_FINITE(v) || v == 0 || dist <= 0) continue;
+                                        double uu = E->inf ? log(dist) : -log(dist), hh = fabs(v) * dist;
+                                        if (!pass) { if (!any || uu > uo) { uo = uu; ho = hh; any = 1; } }
+                                        else if (uu < uo && hh > hmx) hmx = hh;
+                                    }
+                                if (!any || ho <= 1e-20 * hmx) use = fin;
+                            }
+                        }
                         if (use < 0) use = fin < 0 ? 0 : fin;
                         jn[e] = jmax(Q, e, Q->k);
                         if (jn[e] < jc) jn[e] = jc;
@@ -1593,6 +1636,7 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
                         for (int m = 0; m < NPROBE; m++) {
                             E->dl[m] = E->inf ? 0 : fabs(xt[m] - E->o);
                             if (!E->inf && E->dl[m] > 0) E->u[m] = -log(E->dl[m]);
+                            else if (E->inf && far_floor(Q) > 0 && xt[m] != Q->p) E->u[m] = log(fabs(xt[m] - Q->p));
                             E->h[m] = yt[m] * (E->inf ? fabs(xt[m] - (Q->type == 2 ? 0 : Q->p)) : E->dl[m]);
                         }
                         pos += NTIER * NPROBE;
@@ -1822,6 +1866,17 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
 static void solve(Batch *B, double lo, double up, const double *br, int nbr,
                   double rtol, double atol, int nscan, Result *R)
 {
+    if (R_FINITE(lo) && R_FINITE(up) && !R_FINITE(up - lo)) {
+        /* the length of the range overflows: split at 0, which lies inside */
+        double *b = (double *) R_alloc(nbr + 1, sizeof(double));
+        int n = 0, done = 0;
+        for (int i = 0; i < nbr; i++) {
+            if (!done && br[i] >= 0) { if (br[i] > 0) b[n++] = 0; done = 1; }
+            b[n++] = br[i];
+        }
+        if (!done) b[n++] = 0;
+        br = b; nbr = n;
+    }
     integrate_core(B, lo, up, br, nbr, rtol, atol, nscan, R);
     if (R->code == ST_OK && R->abssum == 0) {
         double *pk;

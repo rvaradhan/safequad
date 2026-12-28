@@ -131,16 +131,27 @@ safequad1d(f, lower, upper, \dots, rel.tol = 1e-8, abs.tol = 0,
   small to be represented, and it is negligible except in a very narrow range. With
   \code{log.f = TRUE}, the function \code{f} returns the logarithm of the integrand.
   The modes are located first. The logarithm slopes towards a mode also where the
-  integrand itself is 0 in double precision, so that a narrow or distant peak is
-  found easily. The range is then split at narrow modes, and the integrand is
-  divided by its largest value. The component \code{value} is the logarithm of the
+  integrand itself is 0 in double precision, so that a single peak is found
+  easily, however narrow or distant it is. The range is then split at narrow modes,
+  and the integrand is divided by its largest value. On an infinite range the
+  largest mode is also moved to 0, and its width becomes the unit, so that the mode
+  can have any position and scale that can be represented. The component \code{value} is the logarithm of the
   integral, and \code{abs.error} is the error of this logarithm. The tolerance
   \code{rel.tol} still refers to the integral, \code{abs.tol} must be 0, and
   \code{lower} must be smaller than \code{upper}. If the logarithm is of the order of
   \code{1e8} or larger, its rounding error alone exceeds the default tolerance, and
-  a larger \code{rel.tol} is needed. The search does not reveal a narrow peak that is
-  hidden next to a broad one, because the logarithm then slopes towards the broad
-  one. For a smooth integrand of ordinary size the search is not needed.
+  a larger \code{rel.tol} is needed. The same holds if a mode is narrower than about
+  \code{1e-8} of its distance from 0, because the points near it are then rounded
+  noticeably.
+
+  If the integrand has several modes, the logarithm slopes towards the mode that
+  dominates at each point. A second mode that is much narrower than the first is
+  therefore visible only very close to it, and it can be missed without a message,
+  also when it is far away. In tests with two normal densities that were 8 to 40
+  standard deviations of the broad one apart, the narrow one was always found if its
+  standard deviation was at least 0.03 of the other, and never below 0.001. Supply
+  the positions of such modes in \code{points}. For a smooth integrand of ordinary
+  size the search is not needed.
 
   The argument is not called \code{log} because many density functions have an
   argument of that name, which can be passed through \code{\dots}, as in the example

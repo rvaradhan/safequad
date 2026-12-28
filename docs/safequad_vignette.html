@@ -885,7 +885,7 @@ cluster with ten million subjects.</p>
 <span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>}</span>
 <span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="fu">safequad1d</span>(log.integrand, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">y =</span> <span class="dv">4123456</span>, <span class="at">n =</span> <span class="fl">1e7</span>, <span class="at">b =</span> <span class="fl">0.5</span>, <span class="at">sigma =</span> <span class="dv">1</span>,</span>
 <span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>           <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; log of the integral: -15.98442 with estimated error 2e-09</span></span></code></pre></div>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; log of the integral: -15.98442 with estimated error 1.1e-12</span></span></code></pre></div>
 <p>The logarithm has a second advantage. The likelihood of a few
 thousand observations is often smaller than the smallest number that can
 be represented in double precision, so that it is 0 for all values of
@@ -899,7 +899,7 @@ the parameter, although its logarithm is not a problem.</p>
 <span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="fu">exp</span>(<span class="fu">log.posterior</span>(<span class="fu">mean</span>(x)))</span>
 <span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="co">#&gt; [1] 0</span></span>
 <span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a><span class="fu">safequad1d</span>(log.posterior, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">#&gt; log of the integral: -2919.34 with estimated error 1.6e-10</span></span></code></pre></div>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">#&gt; log of the integral: -2919.34 with estimated error 1.7e-12</span></span></code></pre></div>
 <p>Table 3 compares the methods for clusters of increasing size.
 Gauss-Hermite quadrature with 20 or 50 points is accurate for clusters
 of 10 subjects. For clusters of 100 subjects, however, the error of the
@@ -1072,7 +1072,7 @@ log.f = TRUE was 1e-8.</caption>
 <td align="left">1,200</td>
 <td align="left">470</td>
 <td align="left">92 (fails in 3%)</td>
-<td align="left">2e-13</td>
+<td align="left">3e-13</td>
 </tr>
 <tr class="odd">
 <td align="left">1,000,000</td>
@@ -1193,11 +1193,11 @@ relative error was 1e-8. Some of these results are inaccurate; see Table
 would be enough. When the integrand is a cheap vectorized function,
 these evaluations take little time because they are made in a few calls.
 On the computer that built this vignette, the integral of the normal
-density over the real line took 34 microseconds with
-<code>integrate()</code> and 36 microseconds with
+density over the real line took 36 microseconds with
+<code>integrate()</code> and 38 microseconds with
 <code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
 seconds with nested <code>integrate()</code>, 1.8 seconds with
-<code>hcubature()</code>, 2.2 seconds with <code>cuhre()</code>, and 0.8
+<code>hcubature()</code>, 2.3 seconds with <code>cuhre()</code>, and 0.8
 seconds with <code>safequad2d()</code>. The comparison is different when
 each evaluation is expensive (e.g. when the integrand itself requires a
 simulation or the solution of a differential equation). The cost is then
