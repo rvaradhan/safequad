@@ -1,3 +1,9 @@
+# safequad 0.10.4
+
+* The vignette is updated for versions 0.10.0 to 0.10.3. Table 5 has a smooth integrand
+  on the plane. The section on the cost describes the number of evaluations in two
+  dimensions, the argument `max.total`, and the time of an integral on the log scale.
+
 # safequad 0.10.3
 
 * `safequad1d()` with `log.f = TRUE` is two to three times faster: for example, 130

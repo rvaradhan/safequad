@@ -1,7 +1,7 @@
 ---
 title: "Reliable Quadrature Using `safequad`"
 author: "Ravi Varadhan"
-date: "December 24, 2026"
+date: "December 28, 2026"
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -92,7 +92,8 @@ reported error is within the requested tolerance, because `hcubature()` does not
 return code when it reaches the limit on the number of evaluations. We call a result
 *flagged* if it is not OK. The functions that call the three
 one-dimensional routines are in the list `routines`. All of the code for the comparisons is in the file
-`system.file("doc", "safequad.R", package = "safequad")`.
+`system.file("doc", "safequad.R", package = "safequad")`. The results were computed with
+version `r packageVersion("safequad")` of `safequad`.
 
 ```{r settings}
 rel.tol <- 1e-8
@@ -793,7 +794,9 @@ safequad2d(log.posterior2, c(-Inf, Inf), c(0, Inf), log.f = TRUE)
 # What the protection costs
 
 The price of the protection is additional evaluations of the integrand. Table 5 shows the
-number of evaluations for a few integrals from this vignette.
+number of evaluations for a few integrals from this vignette. It also has a bivariate
+normal density with correlation 0.5 on the plane, which is an example of a smooth integrand
+on a region with infinite limits.
 
 ```{r cost, echo = FALSE}
 count.one <- function(f, lower, upper) {
@@ -811,12 +814,24 @@ one <- cbind(one[, 1:2], "cuhre()" = NA, "safequad" = one[, 3])
 two <- t(sapply(results2[c(1, 2, 3, 7)], function(row) {
   sapply(row, function(s) s[["n"]])
 }))
+## a smooth integrand on the plane, which is not in Table 2
+rho.smooth <- 0.5
+smooth.plane <- function(x, y) {
+  exp(-(x^2 - 2 * rho.smooth * x * y + y^2) / (2 * (1 - rho.smooth^2))) /
+    (2 * pi * sqrt(1 - rho.smooth^2))
+}
+smooth.results <- lapply(routines2, function(r) r(smooth.plane, plane, plane))
+smooth.error <- max(sapply(smooth.results, function(s) abs(s[["value"]] - 1)))
+two <- rbind(two[1, , drop = FALSE],
+             "Bivariate normal, correlation 0.5, on the plane" =
+               sapply(smooth.results, function(s) s[["n"]]),
+             two[-1, , drop = FALSE])
 colnames(one) <- c("integrate()", "hcubature()", "cuhre()", "safequad")
 colnames(two) <- colnames(one)
 counts <- rbind(one, two)
 shown <- format(counts, big.mark = ",", trim = TRUE)
 shown[is.na(counts)] <- "-"
-knitr::kable(shown, align = "r", caption = "**Table 5.** Number of evaluations of the integrand for four integrals in one dimension (first four rows) and four in two dimensions. The column safequad refers to safequad1d() and safequad2d(), and integrate() is nested in two dimensions. The requested relative error was 1e-8. Some of these results are inaccurate; see Table 2.")
+knitr::kable(shown, align = "r", caption = paste0("**Table 5.** Number of evaluations of the integrand for four integrals in one dimension (first four rows) and five in two dimensions. The column safequad refers to safequad1d() and safequad2d(), and integrate() is nested in two dimensions. The requested relative error was 1e-8. Some of these results are inaccurate; see Table 2. The bivariate normal density with correlation 0.5 is not in Table 2; the largest absolute error of the four routines for this integral was ", format(smooth.error, digits = 1), "."))
 ```
 
 ```{r timing, echo = FALSE}
@@ -832,6 +847,15 @@ time.safequad1d <- microseconds(function() safequad1d(dnorm, -Inf, Inf))
 total.time <- sapply(names(routines2), function(name) {
   sum(sapply(results2, function(row) row[[name]][["seconds"]]))
 })
+## two dimensions: the largest number of evaluations of safequad2d() in Table 2
+largest.count <- max(sapply(results2, function(row) row[["safequad2d()"]][["n"]]))
+## the cluster with ten million subjects on the log scale
+one.cluster <- function() {
+  safequad1d(log.integrand, -Inf, Inf, y = 4123456, n = 1e7, b = 0.5, sigma = 1,
+             log.f = TRUE)
+}
+time.cluster <- microseconds(one.cluster)
+count.cluster <- one.cluster()$evaluations
 ```
 
 For a simple smooth function in one dimension, `safequad1d()` uses about 180 evaluations where
@@ -854,6 +878,21 @@ safequad1d(exp, 0, 1)$evaluations
 safequad1d(exp, 0, 1, scan = 30)$evaluations
 safequad2d(function(x, y) exp(x * y), c(0, 1), c(0, 1), scan = 30)$evaluations
 ```
+
+In two dimensions, `safequad2d()` first tries a rule for smooth integrands. It accepts the
+rule only if the rule agrees with the integrand at the points of a separate search for
+hidden features. A smooth integrand then needs about 19,000 evaluations on a finite region,
+and between 20,000 and 120,000 on a region with an infinite limit; the first two of the rows
+for two dimensions in Table 5 are examples. For the other integrands, such as those in
+Table 2 that have a ridge, a jump or a kink, the integrals are nested and the number of
+evaluations is much larger. It was as large as `r format(largest.count, big.mark = ",")`
+for the integrals of Table 2. The argument `max.total` of `safequad2d()` limits the total
+number of evaluations, and the result is flagged when the limit is reached.
+
+On the log scale, the search for the modes needs additional evaluations. The integral for
+the cluster with ten million subjects in the previous section needed
+`r format(count.cluster, big.mark = ",")` evaluations and took `r round(time.cluster)`
+microseconds.
 
 # Where `safequad` fails
 
