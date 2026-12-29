@@ -52,7 +52,8 @@ print.safequad <- function(x, digits = getOption("digits"), ...)
     if (isTRUE(x$log))
         cat("log of the integral: ")
     cat(format(x$value, digits = digits), " with estimated error ",
-        format(x$abs.error, digits = 2L), "\n", sep = "")
+        format(x$abs.error, digits = 2L), " (",
+        format(x$evaluations, big.mark = ",", scientific = FALSE), " evaluations)\n", sep = "")
     if (x$message != "OK")
         cat("Note: ", x$message, "\n", sep = "")
     invisible(x)

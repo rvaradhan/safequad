@@ -36,14 +36,14 @@ integrate(dnorm, 0, 20000)
 #> 0 with absolute error < 0
 
 safequad1d(dnorm, 0, 20000)
-#> 0.5 with estimated error 6.9e-16
+#> 0.5 with estimated error 6.9e-16 (718 evaluations)
 ```
 
 A divergent integral is reported as such:
 
 ```r
 safequad1d(function(x) 1/x, 0, 1, stop.on.error = FALSE)
-#> Inf with estimated error Inf
+#> Inf with estimated error Inf (323 evaluations)
 #> Note: the integral is probably divergent
 ```
 
@@ -52,7 +52,7 @@ In two dimensions, with exact value 2π:
 ```r
 f <- function(x, y) exp(-(x^2 + y^2) / 2)
 safequad2d(f, c(-Inf, Inf), c(-Inf, Inf))
-#> 6.283185 with estimated error 3.2e-09
+#> 6.283185 with estimated error 2.3e-08 (83,390 evaluations)
 ```
 
 A likelihood can be given on the log scale. The modes are then located automatically,
@@ -62,7 +62,7 @@ for double precision; the exact value is `lbeta(30001, 20001)`, which is -33655.
 ```r
 loglik <- function(p) 30000 * log(p) + 20000 * log(1 - p)
 safequad1d(loglik, 0, 1, log.f = TRUE)
-#> log of the integral: -33655.79 with estimated error 2e-11
+#> log of the integral: -33655.79 with estimated error 2e-11 (956 evaluations)
 ```
 
 ## Limitations
@@ -78,7 +78,8 @@ variables, or for integrands that are vectors, we recommend the package
 
 - The R package is at the top level (`R`, `src`, `man`, `tests`, `vignettes`).
 - `docs/safequad_vignette.html` is the vignette "Reliable Quadrature Using safequad" as a
-  web page. Download it and open it in a browser.
+  web page. Download it and open it in a browser. `docs/safequad_vignette.pdf` is the same
+  document as a PDF file, which GitHub can display.
 - `comparisons` contains the scripts that compare `safequad` with `integrate()` and
   `cubature`. They are not part of the installed package. For example,
   `source("compare_1d.R")` in that folder reproduces the comparison on 16,400

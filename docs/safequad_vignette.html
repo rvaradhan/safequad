@@ -390,7 +390,7 @@ integral is 0.5.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">integrate</span>(dnorm, <span class="dv">0</span>, <span class="dv">20000</span>)</span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="co">#&gt; 0 with absolute error &lt; 0</span></span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">safequad1d</span>(dnorm, <span class="dv">0</span>, <span class="dv">20000</span>)</span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="co">#&gt; 0.5 with estimated error 6.9e-16</span></span></code></pre></div>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="co">#&gt; 0.5 with estimated error 6.9e-16 (718 evaluations)</span></span></code></pre></div>
 <p>The value from <code>integrate()</code> is wrong, and its error bound
 is 0. We call such a result <em>silently wrong</em>: the routine reports
 success, but the value is far from the truth. The aim of
@@ -455,7 +455,7 @@ the limit on the number of evaluations. We call a result
 one-dimensional routines are in the list <code>routines</code>. All of
 the code for the comparisons is in the file
 <code>system.file(&quot;doc&quot;, &quot;safequad.R&quot;, package = &quot;safequad&quot;)</code>. The
-results were computed with version 0.10.5 of <code>safequad</code>.</p>
+results were computed with version 0.10.6 of <code>safequad</code>.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>rel.tol <span class="ot">&lt;-</span> <span class="fl">1e-8</span></span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>max.eval <span class="ot">&lt;-</span> <span class="fl">1e6</span></span></code></pre></div>
 </div>
@@ -658,7 +658,7 @@ the best-known example.</p>
 <span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="fu">integrate</span>(cauchy.mean, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>)</span>
 <span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="co">#&gt; 1 with absolute error &lt; 2.9e-07</span></span>
 <span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a><span class="fu">safequad1d</span>(cauchy.mean, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">stop.on.error =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="co">#&gt; NaN with estimated error Inf</span></span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a><span class="co">#&gt; NaN with estimated error Inf (485 evaluations)</span></span>
 <span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a><span class="co">#&gt; Note: the integral is probably divergent</span></span></code></pre></div>
 <p>The value 1 is the center of the distribution, which seems plausible,
 but the mean does not exist. Table 1 shows the results for this integral
@@ -750,7 +750,7 @@ is 1 to about 15 digits.</p>
 <span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a><span class="co">#&gt;          value reported.error           code </span></span>
 <span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a><span class="co">#&gt;   7.281264e-01   7.280570e-09   0.000000e+00</span></span>
 <span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a><span class="fu">safequad2d</span>(bivariate, square, square)</span>
-<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a><span class="co">#&gt; 1 with estimated error 3.4e-14</span></span></code></pre></div>
+<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a><span class="co">#&gt; 1 with estimated error 3.4e-14 (74,302 evaluations)</span></span></code></pre></div>
 <p>The value from <code>hcubature()</code> is 0.728, although the
 routine reported success with an error of 7e-09. The density is
 concentrated in a thin ridge along the diagonal. In some of the
@@ -907,7 +907,7 @@ cluster with ten million subjects.</p>
 <span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>}</span>
 <span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="fu">safequad1d</span>(log.integrand, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">y =</span> <span class="dv">4123456</span>, <span class="at">n =</span> <span class="fl">1e7</span>, <span class="at">b =</span> <span class="fl">0.5</span>, <span class="at">sigma =</span> <span class="dv">1</span>,</span>
 <span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>           <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; log of the integral: -15.98442 with estimated error 1.1e-12</span></span></code></pre></div>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; log of the integral: -15.98442 with estimated error 1.1e-12 (1,444 evaluations)</span></span></code></pre></div>
 <p>The logarithm has a second advantage. The likelihood of a few
 thousand observations is often smaller than the smallest number that can
 be represented in double precision, so that it is 0 for all values of
@@ -921,7 +921,7 @@ the parameter, although its logarithm is not a problem.</p>
 <span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="fu">exp</span>(<span class="fu">log.posterior</span>(<span class="fu">mean</span>(x)))</span>
 <span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="co">#&gt; [1] 0</span></span>
 <span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a><span class="fu">safequad1d</span>(log.posterior, <span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>, <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">#&gt; log of the integral: -2919.34 with estimated error 1.7e-12</span></span></code></pre></div>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">#&gt; log of the integral: -2919.34 with estimated error 1.7e-12 (1,395 evaluations)</span></span></code></pre></div>
 <p>Table 3 compares the methods for clusters of increasing size.
 Gauss-Hermite quadrature with 20 or 50 points is accurate for clusters
 of 10 subjects. For clusters of 100 subjects, however, the error of the
@@ -1121,7 +1121,7 @@ exponential prior.</p>
 <span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a>    <span class="fu">dnorm</span>(mu, <span class="dv">0</span>, <span class="dv">10</span>, <span class="at">log =</span> <span class="cn">TRUE</span>) <span class="sc">+</span> <span class="fu">dexp</span>(sigma, <span class="dv">1</span>, <span class="at">log =</span> <span class="cn">TRUE</span>)</span>
 <span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a>}</span>
 <span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="fu">safequad2d</span>(log.posterior2, <span class="fu">c</span>(<span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>), <span class="fu">c</span>(<span class="dv">0</span>, <span class="cn">Inf</span>), <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; log of the integral: -21128.72 with estimated error 4.7e-09</span></span></code></pre></div>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; log of the integral: -21128.72 with estimated error 4.7e-09 (73,788 evaluations)</span></span></code></pre></div>
 </div>
 <div id="what-the-protection-costs" class="section level1">
 <h1>What the protection costs</h1>
@@ -1227,9 +1227,9 @@ would be enough. When the integrand is a cheap vectorized function,
 these evaluations take little time because they are made in a few calls.
 On the computer that built this vignette, the integral of the normal
 density over the real line took 34 microseconds with
-<code>integrate()</code> and 36 microseconds with
+<code>integrate()</code> and 34 microseconds with
 <code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
-seconds with nested <code>integrate()</code>, 1.7 seconds with
+seconds with nested <code>integrate()</code>, 1.6 seconds with
 <code>hcubature()</code>, 2.2 seconds with <code>cuhre()</code>, and 0.9
 seconds with <code>safequad2d()</code>. The comparison is different when
 each evaluation is expensive (e.g. when the integrand itself requires a
@@ -1258,7 +1258,7 @@ the total number of evaluations, and the result is flagged when the
 limit is reached.</p>
 <p>On the log scale, the search for the modes needs additional
 evaluations. The integral for the cluster with ten million subjects in
-the previous section needed 1,444 evaluations and took 366
+the previous section needed 1,444 evaluations and took 364
 microseconds.</p>
 </div>
 <div id="where-safequad-fails" class="section level1">
@@ -1278,9 +1278,9 @@ and <code>hcubature()</code> also fail on this example.</p>
 <span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a><span class="co">#&gt; $error</span></span>
 <span id="cb11-9"><a href="#cb11-9" tabindex="-1"></a><span class="co">#&gt; [1] 5.551115e-15</span></span>
 <span id="cb11-10"><a href="#cb11-10" tabindex="-1"></a><span class="fu">safequad1d</span>(hidden, <span class="dv">0</span>, <span class="dv">1</span>)</span>
-<span id="cb11-11"><a href="#cb11-11" tabindex="-1"></a><span class="co">#&gt; 0.5 with estimated error 6.9e-16</span></span>
+<span id="cb11-11"><a href="#cb11-11" tabindex="-1"></a><span class="co">#&gt; 0.5 with estimated error 6.9e-16 (177 evaluations)</span></span>
 <span id="cb11-12"><a href="#cb11-12" tabindex="-1"></a><span class="fu">safequad1d</span>(hidden, <span class="dv">0</span>, <span class="dv">1</span>, <span class="at">points =</span> <span class="fl">0.7123</span>)</span>
-<span id="cb11-13"><a href="#cb11-13" tabindex="-1"></a><span class="co">#&gt; 1 with estimated error 2.8e-12</span></span></code></pre></div>
+<span id="cb11-13"><a href="#cb11-13" tabindex="-1"></a><span class="co">#&gt; 1 with estimated error 2.8e-12 (1,546 evaluations)</span></span></code></pre></div>
 <p>Without further information, all three routines miss the peak and
 return 0.5 with a very small error. When we give the position of the
 peak to <code>safequad1d()</code>, it finds the correct value.</p>

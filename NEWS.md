@@ -1,3 +1,8 @@
+# safequad 0.10.6
+
+* The printed result also shows the number of evaluations of the integrand, for example
+  "1 with estimated error 5.1e-10 (431 evaluations)".
+
 # safequad 0.10.5
 
 * The vignette describes a separate test with 1,740 integrals from published families

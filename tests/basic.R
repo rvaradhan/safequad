@@ -421,3 +421,12 @@ stopifnot(abs(log(m$at[which.max(m$value)]) - 64) < 0.5)
 e <- tryCatch(safequad:::find.modes(value(function(x) rep(NaN, length(x))), 0, 1),
               error = conditionMessage)
 stopifnot(identical(e, "log of the integrand is NA or NaN at all points tried"))
+
+## the printed result
+r <- safequad1d(dnorm, -Inf, Inf)
+shown <- capture.output(print(r))
+stopifnot(length(shown) == 1L,
+          grepl("^1 with estimated error [-0-9.e]+ \\([0-9,]+ evaluations\\)$", shown),
+          grepl(paste0("(", r$evaluations, " evaluations)"), shown, fixed = TRUE))
+r$evaluations <- 1234567
+stopifnot(grepl("(1,234,567 evaluations)", capture.output(print(r)), fixed = TRUE))
