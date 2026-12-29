@@ -1,5 +1,7 @@
 # safequad
 
+[![R-CMD-check](https://github.com/rvaradhan/safequad/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/rvaradhan/safequad/actions/workflows/R-CMD-check.yaml)
+
 Numerical integration in R for functions of one or two variables, over finite or
 infinite ranges.
 
