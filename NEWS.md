@@ -1,3 +1,8 @@
+# safequad 0.10.8
+
+* The functions that are used from the package `stats` are imported. The results are the
+  same.
+
 # safequad 0.10.7
 
 * Changes for CRAN: references, `URL` and `BugReports` in the DESCRIPTION file, new names

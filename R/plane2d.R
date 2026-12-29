@@ -48,8 +48,8 @@ axis.map <- function(lower, upper, close = c(2.3e-5, 1.1e-6, 2e-8))
          edge = c(lower + len * close, upper - len * close),
          point = function(t) {
              e <- pi * sinh(t)
-             p <- stats::plogis(e)
-             q <- stats::plogis(-e)
+             p <- plogis(e)
+             q <- plogis(-e)
              list(x = ifelse(p <= 0.5, lower + len * p, upper - len * q),
                   w = len * p * q * pi * cosh(t))
          },
@@ -336,7 +336,7 @@ plane2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, t.max = 3.5, first.
     ## very close to the finite ends
     spot <- place(tb$u, tb$v)
     n.ring <- length(spot$x)
-    spread <- stats::qnorm((seq_len(n.edge) - 0.5) / n.edge) * 2
+    spread <- qnorm((seq_len(n.edge) - 0.5) / n.edge) * 2
     if (length(ax$edge)) {
         spot$x <- c(spot$x, rep(ax$edge, n.edge))
         spot$y <- c(spot$y, rep(center[2L] + scale[2L] * spread, each = length(ax$edge)))
