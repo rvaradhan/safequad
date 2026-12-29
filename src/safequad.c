@@ -135,6 +135,8 @@ static void need(Batch *B, int m)
     B->cap = cap;
 }
 
+static SEXP spent_symbol = NULL;   /* set when the package is loaded */
+
 static int push(Batch *B, double x)
 {
     if (B->n >= B->cap) need(B, 1);
@@ -168,10 +170,15 @@ static void run(Batch *B)
         const int *ip = TYPEOF(r) == INTSXP ? INTEGER(r) : LOGICAL(r);
         for (int i = 0; i < n; i++) B->y[i] = ip[i] == NA_INTEGER ? NA_REAL : ip[i];
     } else error("the integrand must return numeric values");
+    /* safequad2d() marks the values of the inner integrals in this way when the
+       total number of evaluations has reached its limit; the outer integral then
+       ends as at its own limit */
+    int spent = !B->two && getAttrib(r, spent_symbol) != R_NilValue;
     UNPROTECT(3);
     for (int i = 0; i < n; i++) if (fabs(B->y[i]) > B->ymax) { B->ymax = fabs(B->y[i]); B->xmax = B->x[i]; }
     B->neval += n;
     B->ncall++;
+    if (spent) B->maxeval = 0;
 }
 
 /* --------------------------------------------------------- change of variable */
@@ -727,8 +734,11 @@ static void init_piece(Piece *P, int type, double p, double q, int depth)
     P->k = KSTART;
 }
 
-static void nonfinite(double x)
+/* For an inner integral of safequad2d() the variable is y, and x is fixed. */
+static void nonfinite(const Batch *B, double x)
 {
+    if (B->two)
+        error("non-finite function value at x = %.15g, y = %.15g", B->x0, x);
     error("non-finite function value at x = %.15g", x);
 }
 
@@ -1516,7 +1526,7 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
             if (Q->tiny) {
                 double L = Q->q - Q->p, a = R_PosInf, b = R_NegInf, sm = 0, sa = 0;
                 for (int m = 0; m < NSHORT; m++) {
-                    if (!R_FINITE(y[m])) nonfinite(xx[m]);
+                    if (!R_FINITE(y[m])) nonfinite(&B, xx[m]);
                     sm += y[m]; sa += fabs(y[m]);
                     if (y[m] < a) a = y[m];
                     if (y[m] > b) b = y[m];
@@ -1565,9 +1575,9 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
                         /* one value next to an end: perhaps an isolated singularity */
                         if (a == n0 + 1 && !Q->e[0].inf && rx[0] > Q->p && Q->depth <= 6) { inner++; bx = rx[0]; a = n0; }
                         if (b == n1 - 1 && !Q->e[1].inf && rx[n1 - n0] < Q->q && Q->depth <= 6) { inner++; bx = rx[n1 - n0]; b = n1; }
-                        if (a > n0 && (!Q->e[0].inf || fabs(Q->g[a - n0]) > 1e-12 * S)) nonfinite(rx[a - 1 - n0]);
-                        if (b < n1 && (!Q->e[1].inf || fabs(Q->g[b - n0]) > 1e-12 * S)) nonfinite(rx[b + 1 - n0]);
-                        if (inner > 1 || (inner && Q->depth > 6)) nonfinite(bx);
+                        if (a > n0 && (!Q->e[0].inf || fabs(Q->g[a - n0]) > 1e-12 * S)) nonfinite(&B, rx[a - 1 - n0]);
+                        if (b < n1 && (!Q->e[1].inf || fabs(Q->g[b - n0]) > 1e-12 * S)) nonfinite(&B, rx[b + 1 - n0]);
+                        if (inner > 1 || (inner && Q->depth > 6)) nonfinite(&B, bx);
                         if (inner == 1) {                 /* isolated: split there */
                             Q->zl = (double *) R_alloc(1, sizeof(double)); Q->zr = NULL;
                             Q->zl[0] = bx; Q->nz = -1;
@@ -1670,12 +1680,12 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
                         if (jn2[e] < jn[e]) continue;
                         if (E->model == -1 && !E->osc) {   /* non-finite probes */
                             double last = fabs(g[(e ? cut : -cut) + jn[0]]);
-                            if (last > 1e-10 * Q->S || !bad) nonfinite(probe_x(Q, e, 0));
+                            if (last > 1e-10 * Q->S || !bad) nonfinite(&B, probe_x(Q, e, 0));
                             E->model = 0;
                         } else if (bad) {
                             /* a single value: an isolated singularity close to the end */
                             split = xx[st[e] + cut - jc];
-                            if (nbad > 1 || E->inf || Q->depth > 6 || split <= Q->p || split >= Q->q) nonfinite(split);
+                            if (nbad > 1 || E->inf || Q->depth > 6 || split <= Q->p || split >= Q->q) nonfinite(&B, split);
                             isolated = 1;
                         }
                         if (bad) for (int j = cut + 1; j <= jn[e]; j++) g[(e ? j : -j) + jn[0]] = 0;
@@ -1722,7 +1732,7 @@ static void integrate_core(Batch *BB, double lo, double up, const double *br, in
                 if (xl) { g[0] = weigh(Q, (lo2 - 1) * hh, xx[pos], y[pos]); pos++; }
                 if (xh) { g[hi2 + 1 - lo2 + xl] = weigh(Q, (hi2 + 1) * hh, xx[pos], y[pos]); }
                 if (badx >= 0) {
-                    if (Q->depth > 6) nonfinite(xx[badx]);
+                    if (Q->depth > 6) nonfinite(&B, xx[badx]);
                     Q->zl = (double *) R_alloc(1, sizeof(double)); Q->zl[0] = xx[badx]; Q->nz = -1;
                     continue;
                 }
@@ -1969,13 +1979,16 @@ SEXP C_quad1d(SEXP f, SEXP env, SEXP lo_, SEXP up_, SEXP br_, SEXP rt_, SEXP at_
 }
 
 /* Inner integrals of safequad2d(): the integral of f(x[i], y) over y from lo[i] to up[i].
-   br is empty or the position of a feature that is already known. Returns a matrix
-   with the rows value, error, code, evaluations, calls. */
+   br is empty or the position of a feature that is already known. 'left' is the
+   number of evaluations that remain of the total; when they are used up, each
+   further integral ends after its first set of points. Returns a matrix with the
+   rows value, error, code, evaluations, calls. */
 SEXP C_inner(SEXP f, SEXP env, SEXP x_, SEXP lo_, SEXP up_, SEXP rt_, SEXP nscan_,
-             SEXP maxeval_, SEXP br_)
+             SEXP maxeval_, SEXP br_, SEXP left_)
 {
     int n = LENGTH(x_), nscan, nbr = isReal(br_) ? LENGTH(br_) : 0;
-    double rtol, atol, maxeval;
+    double rtol, atol, maxeval, left = asReal(left_);
+    if (ISNAN(left)) error("internal error: wrong arguments in C_inner");
     SEXP zero = PROTECT(ScalarReal(0));
     settings(rt_, zero, nscan_, maxeval_, &rtol, &atol, &nscan, &maxeval);
     SEXP ans = PROTECT(allocMatrix(REALSXP, 5, n));
@@ -1985,12 +1998,14 @@ SEXP C_inner(SEXP f, SEXP env, SEXP x_, SEXP lo_, SEXP up_, SEXP rt_, SEXP nscan
         const void *vmax = vmaxget();
         double lo = l[i], up = u[i], sg = 1;
         Batch B; memset(&B, 0, sizeof B);
-        B.f = f; B.env = env; B.maxeval = maxeval; B.depth = 1; B.two = 1; B.x0 = x[i];
+        B.f = f; B.env = env; B.depth = 1; B.two = 1; B.x0 = x[i];
+        B.maxeval = left < maxeval ? (left < 1 ? 1 : left) : maxeval;
         Result R; memset(&R, 0, sizeof R);
         if (lo > up) { double z = lo; lo = up; up = z; sg = -1; }
         double b = nbr ? REAL(br_)[0] : 0;
         if (lo < up) solve(&B, lo, up, &b, nbr && b > lo && b < up, rtol, atol, nscan, &R);
         a[0] = sg * R.val; a[1] = R.err; a[2] = R.code; a[3] = B.neval; a[4] = B.ncall;
+        left -= B.neval;
         vmaxset(vmax);
     }
     UNPROTECT(2);
@@ -2007,20 +2022,23 @@ SEXP C_message(SEXP code)
 SEXP C_plane_fit(SEXP g_, SEXP h_, SEXP tmax_, SEXP tx_, SEXP ty_, SEXP order_, SEXP small_);
 SEXP C_plane_high(SEXP size_, SEXP neighbor_, SEXP above_);
 SEXP C_plane_groups(SEXP u_, SEXP v_, SEXP gap_, SEXP factor_);
+SEXP C_plane_climb(SEXP fn, SEXP env, SEXP u_, SEXP v_, SEXP scale_, SEXP maxit_, SEXP reltol_);
 
 static const R_CallMethodDef calls[] = {
     {"C_quad1d", (DL_FUNC) &C_quad1d, 10},
-    {"C_inner", (DL_FUNC) &C_inner, 9},
+    {"C_inner", (DL_FUNC) &C_inner, 10},
     {"C_message", (DL_FUNC) &C_message, 1},
     {"C_plane_fit", (DL_FUNC) &C_plane_fit, 7},
     {"C_plane_high", (DL_FUNC) &C_plane_high, 3},
     {"C_plane_groups", (DL_FUNC) &C_plane_groups, 4},
+    {"C_plane_climb", (DL_FUNC) &C_plane_climb, 7},
     {NULL, NULL, 0}
 };
 
 void R_init_safequad(DllInfo *dll)
 {
     make_tables();
+    spent_symbol = install("safequad.spent");
     R_registerRoutines(dll, NULL, calls, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
     R_forceSymbols(dll, TRUE);

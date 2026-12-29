@@ -8,7 +8,7 @@
 }
 \usage{
 safequad2d(f, xlim, ylim, \dots, rel.tol = 1e-8, abs.tol = 0,
-           inner.tol = rel.tol / 100, scan = 150L, max.eval = 2e5,
+           inner.tol = rel.tol / 100, scan = 150L, max.eval = 2e5, max.total = 1e9,
            tiny = 1e-290, depth = 0.3, log.f = FALSE, stop.on.error = TRUE)
 }
 \arguments{
@@ -30,6 +30,12 @@ safequad2d(f, xlim, ylim, \dots, rel.tol = 1e-8, abs.tol = 0,
     are more easily missed.}
   \item{max.eval}{largest number of points in each inner integral, and of inner
     integrals.}
+  \item{max.total}{the approximate maximum of the total number of evaluations of
+    \code{f}. When it is reached, the outer integral ends, and the message of the
+    result says so. The first points of the outer and inner integrals are always
+    evaluated, which takes 0.1 to 0.5 million evaluations with the default
+    \code{scan}. A first stage is not started if its smallest number of
+    evaluations exceeds \code{max.total}.}
   \item{tiny}{problems of inner integrals whose absolute value is not larger than
     this number are ignored.}
   \item{depth}{limits how close to an end of the range of \code{x}, or how far out,
@@ -75,7 +81,9 @@ safequad2d(f, xlim, ylim, \dots, rel.tol = 1e-8, abs.tol = 0,
   In all other cases the integrals are nested, and the inner integral is over
   \code{y}. If a search found a hidden feature, the ranges are split there. The
   number of evaluations is the product of the numbers for the two directions, so
-  the cost can be large. The following often helps.
+  the cost can be large: in our tests, some correct results needed several hundred
+  million evaluations. Use \code{max.total} to limit the cost. The following often
+  helps.
   \itemize{
     \item Put edges, kinks and jumps into the limits. For a disk, use
       \code{ylim = function(x) c(-1, 1) * sqrt(1 - x^2)} and not an indicator

@@ -139,7 +139,7 @@ plane2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, t.max = 3.5, first.
                     last.level = 5L, band = 0.5, local = 0.05, global = 1e-3, above = 1.5,
                     order = 8L, n.climb = 40L, climb.steps = 200L, n.edge = 20L,
                     max.slope = 0.95, max.high = 2000L, max.scan = 512, join = 4,
-                    constant = FALSE)
+                    constant = FALSE, climb.tol = sqrt(.Machine$double.eps), budget = Inf)
 {
     n.eval <- 0
     n.call <- 0
@@ -152,6 +152,11 @@ plane2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, t.max = 3.5, first.
     ax <- axis.map(xlim[1L], xlim[2L])
     h <- 2^-first.level
     t <- seq(-t.max, t.max, by = h)
+    ## the stage is not started if its smallest number of evaluations exceeds the
+    ## number that is allowed
+    tb <- ring.table(min(scan, max.scan))
+    if (length(t)^2 + length(tb$u) > budget)
+        return(out(FALSE))
     px <- ax$point(t)
     ## the limits of y: the same for all x, or a region that is cut out of the plane
     lim <- limits(px$x)
@@ -329,7 +334,6 @@ plane2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, t.max = 3.5, first.
     }
     ## the search for hidden features: one call of f for the rings and the points
     ## very close to the finite ends
-    tb <- ring.table(min(scan, max.scan))
     spot <- place(tb$u, tb$v)
     n.ring <- length(spot$x)
     spread <- stats::qnorm((seq_len(n.edge) - 0.5) / n.edge) * 2
@@ -388,28 +392,43 @@ plane2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, t.max = 3.5, first.
     group <- .Call(C_plane_groups, hu, hv, tb$gap[high], join)
     if (length(unique(group)) > n.climb)
         return(out(FALSE))
-    ## the logarithm of the size of f at one point (u, v); a very low value outside
-    ## the region
-    height <- function(p) {
-        q <- place(p[1L], p[2L])
-        if (is.na(q$x) || is.na(q$y) || !(q$x > ax$lower && q$x < ax$upper))
-            return(-1e300)
-        l <- if (fixed) ylim else limits(q$x)
-        if (anyNA(l) || !(q$y > l[1L] && q$y < l[2L]))
-            return(-1e300)
-        v <- abs(values(q$x, q$y, whole))
-        if (is.finite(v) && v > 0) log(v) else -1e300
+    ## the logarithm of the size of f at points (u, v); a very low value outside the
+    ## region and where f is 0 or not finite
+    heights <- function(u, v) {
+        q <- place(u, v)
+        inside <- !is.na(q$x) & !is.na(q$y) & q$x > ax$lower & q$x < ax$upper
+        if (fixed)
+            inside <- inside & q$y > ylim[1L] & q$y < ylim[2L]
+        else if (any(inside)) {
+            l <- limits(q$x[inside])
+            inside[inside] <- !is.na(l[1L, ]) & !is.na(l[2L, ]) & q$y[inside] > l[1L, ] &
+                q$y[inside] < l[2L, ]
+        }
+        h <- rep(-1e300, length(u))
+        if (any(inside)) {
+            v <- abs(values(q$x[inside], q$y[inside], whole))
+            use <- is.finite(v) & v > 0
+            v[use] <- log(v[use])
+            v[!use] <- -1e300
+            h[inside] <- v
+        }
+        h
     }
-    for (id in unique(group)) {
+    ## all climbs side by side, each from the largest value of its group
+    start <- vapply(unique(group), function(id) {
         member <- which(group == id)
-        k <- member[which.max(abs(true[high[member]]))]
-        start <- c(hu[k], hv[k])
-        top <- stats::optim(start, height, control = list(fnscale = -1, maxit = climb.steps,
-                                                           parscale = rep(tb$gap[high[k]] / 2, 2L)))$par
-        q <- place(top[1L], top[2L])
+        member[which.max(abs(true[high[member]]))]
+    }, 0L)
+    top <- .Call(C_plane_climb, heights, environment(), hu[start], hv[start],
+                 tb$gap[high[start]] / 2, climb.steps, climb.tol)
+    if (nrow(top)) {
+        q <- place(top[, 1L], top[, 2L])
         peak <- look(q$x, q$y)
-        if (peak$inside && out.of.line(peak$g, rule.at(peak$tx, peak$ty)))
-            return(out(FALSE, where = c(q$x, q$y)))
+        hidden <- peak$inside & out.of.line(peak$g, rule.at(peak$tx, peak$ty))
+        if (any(hidden)) {
+            k <- which(hidden)[1L]
+            return(out(FALSE, where = c(q$x[k], q$y[k])))
+        }
     }
     value <- sign * total
     error <- estimate + (if (by.ratio) 0 else r1) + 6 * .Machine$double.eps * size + tail

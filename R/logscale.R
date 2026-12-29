@@ -429,14 +429,35 @@ log.integral2 <- function(f, xlim, ylim, run, rel.tol, abs.tol, max.repeat = 3L)
                 if (y[k] <= l[1L] || y[k] >= l[2L])
                     z[k] <- -Inf
             }
-            if (anyNA(z))
-                stop("log of the integrand is NA or NaN at x = ",
-                     format(x[which(is.na(z))[1L]], digits = 15), call. = FALSE)
+            if (anyNA(z)) {
+                k <- which(is.na(z))[1L]
+                stop("log of the integrand is NA or NaN at x = ", format(x[k], digits = 15),
+                     ", y = ", format(y[k], digits = 15), call. = FALSE)
+            }
             z[z > 600 & z < Inf] <- 600
             exp(z)
         }
-        res <- run(h, (xlim - a[1L]) / s[1L], function(u)
-            (limits(a[1L] + s[1L] * u) - a[2L] - b * s[1L] * u) / s[2L])
+        res <- tryCatch(run(h, (xlim - a[1L]) / s[1L], function(u)
+            (limits(a[1L] + s[1L] * u) - a[2L] - b * s[1L] * u) / s[2L]),
+            error = function(e) {
+                ## the position in a message refers to u and v
+                msg <- conditionMessage(e)
+                found <- regmatches(msg, regexec("^non-finite function value at x = ([^,;]+), y = ([^,;]+)",
+                                                 msg))[[1L]]
+                if (length(found) == 3L) {
+                    u <- as.numeric(found[2L])
+                    v <- as.numeric(found[3L])
+                    msg <- paste0("log of the integrand is Inf at x = ",
+                                  format(a[1L] + s[1L] * u, digits = 15), ", y = ",
+                                  format(a[2L] + b * s[1L] * u + s[2L] * v, digits = 15))
+                }
+                found <- regmatches(msg, regexec("^non-finite function value at x = ([^,;]+)(;|$)",
+                                                 msg))[[1L]]
+                if (length(found) == 3L)
+                    msg <- paste0("an inner integral is not finite at x = ",
+                                  format(a[1L] + s[1L] * as.numeric(found[2L]), digits = 15))
+                stop(msg, call. = FALSE)
+            })
         if (seen <= top + 1)
             break
         start <- rbind(start, seen.at)

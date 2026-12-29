@@ -356,3 +356,52 @@ stopifnot(r$message == "OK", abs(r$value - 2 * pi * sqrt(1 - 0.99^2)) < 1e-8)
 r <- safequad2d(function(x, y) dnorm(x, 3, 0.01, log = TRUE) + dnorm(y, -50, 100, log = TRUE),
                 plane, plane, log.f = TRUE)
 stopifnot(r$message == "OK", abs(r$value) < 1e-8, r$evaluations < 2e5)
+
+## the total number of evaluations in two dimensions
+r <- safequad2d(function(x, y) abs(x - y) * dnorm(x) * dnorm(y), plane, plane, max.total = 1e6,
+                stop.on.error = FALSE)
+stopifnot(grepl("'max.total'", r$message, fixed = TRUE), r$evaluations < 2e6,
+          abs(r$value - 2 / sqrt(pi)) < 0.01, r$abs.error > 1e-6)
+r <- safequad2d(function(x, y) dnorm(x) * dnorm(y), plane, plane, max.total = 1e4,
+                stop.on.error = FALSE)
+stopifnot(grepl("'max.total'", r$message, fixed = TRUE), r$evaluations < 5e5)
+r <- safequad2d(function(x, y) 1 + dnorm(x, 0.3, 0.002) * dnorm(y, 0.6, 0.002), c(0, 1), c(0, 1),
+                max.total = 1e5, stop.on.error = FALSE)
+stopifnot(grepl("'max.total'", r$message, fixed = TRUE), r$evaluations < 1e6)
+stopifnot(inherits(try(safequad2d(function(x, y) x + y, c(0, 1), c(0, 1), max.total = 0),
+                       silent = TRUE), "try-error"))
+
+## a value that is not finite in an inner integral: both coordinates in the message
+e <- tryCatch(safequad2d(function(x, y) ifelse(y < -2, NaN, dnorm(x) * dnorm(y)), plane, plane),
+              error = conditionMessage)
+at <- as.numeric(regmatches(e, regexec("x = ([^,]+), y = (.+)$", e))[[1L]][2:3])
+stopifnot(startsWith(e, "non-finite function value at x = "), is.finite(at[1L]), at[2L] < -2)
+e <- tryCatch(safequad2d(function(x, y) ifelse(y > 200, Inf, dnorm(x, 3, 0.5, log = TRUE) +
+                                                              dnorm(y, -50, 100, log = TRUE)),
+                         plane, plane, log.f = TRUE), error = conditionMessage)
+at <- as.numeric(regmatches(e, regexec("x = ([^,]+), y = (.+)$", e))[[1L]][2:3])
+stopifnot(startsWith(e, "log of the integrand is Inf at x = "), abs(at[1L] - 3) < 50, at[2L] > 200)
+
+## the climbs of the search end where optim() ends, one climb at a time
+set.seed(1)
+for (case in 1:20) {
+    m <- runif(2, -30, 30)
+    s <- 10^runif(2, -2, 1)
+    height <- list(function(u, v) -((u - m[1])^2 / s[1]^2 + (v - m[2])^2 / s[2]^2),
+                   function(u, v) dt(u, 3, log = TRUE) + dt(v, 3, log = TRUE),
+                   function(u, v) ifelse(u > m[1], -(u - m[1]) - v^2, -1e300))[[case %% 3 + 1]]
+    k <- sample(c(1, 4, 15), 1)
+    u <- rnorm(k, 0, 50)
+    v <- rnorm(k, 0, 50)
+    unit <- 10^runif(k, -2, 1)
+    side <- .Call(safequad:::C_plane_climb, height, environment(), u, v, unit, 200L,
+                  sqrt(.Machine$double.eps))
+    single <- t(vapply(seq_len(k), function(i)
+        optim(c(u[i], v[i]), function(p) height(p[1], p[2]),
+              control = list(fnscale = -1, maxit = 200, parscale = rep(unit[i], 2)))$par,
+        numeric(2)))
+    ## the heights are compared, because rounding can differ between platforms
+    stopifnot(dim(side) == c(k, 2L),
+              abs(height(side[, 1L], side[, 2L]) - height(single[, 1L], single[, 2L])) <
+                  1e-4 * (1 + abs(height(single[, 1L], single[, 2L]))))
+}

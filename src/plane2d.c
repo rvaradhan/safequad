@@ -10,6 +10,7 @@
 #include <Rinternals.h>
 #include <math.h>
 #include <limits.h>
+#include <string.h>
 
 #define MAX_ORDER 16
 
@@ -183,6 +184,228 @@ SEXP C_plane_groups(SEXP u_, SEXP v_, SEXP gap_, SEXP factor_)
     }
     for (int i = 0; i < n; i++) parent[i] = find_root(parent, i);
     for (int i = 0; i < n; i++) parent[i] += 1;
+    UNPROTECT(1);
+    return out_;
+}
+
+/* The uphill climbs of the search, side by side. Each climb is the Nelder-Mead
+ * method as in optim() (Nash's variant, with its constants and its rules for
+ * ties), which maximizes fn from one starting point and evaluates one point at
+ * a time. Here all climbs take each step together, so that fn is called with
+ * the points of all climbs at once: about two calls for each step.
+ *   fn      R function of two vectors (u, v) that returns the heights, all finite
+ *   u, v    starting points
+ *   scale   unit of each climb, as 'parscale' of optim()
+ *   maxit   a climb ends when it has used more than this number of evaluations
+ *   reltol  relative tolerance of the heights, as in optim()
+ * Returns a matrix with the columns u and v of the highest point of each climb. */
+#define NM_BIG 1.0e+35
+
+typedef struct {
+    double P[2][4];      /* three vertices and a work point, in units of scale */
+    double F[3];         /* minus the heights at the vertices                  */
+    double B[2];         /* point that is being evaluated                      */
+    double VL, VH, VR, oldsize, convtol;
+    int L, H;            /* numbers (from 1) of the best and worst vertex      */
+    int funcount, calcvert, done, expand;
+} Climb;
+
+/* calls fn for 'm' points and returns minus the heights in 'out' */
+static void climb_eval(SEXP fn, SEXP env, const double *pu, const double *pv, int m,
+                       double *out)
+{
+    if (m == 0) return;
+    SEXP a = PROTECT(allocVector(REALSXP, m));
+    SEXP b = PROTECT(allocVector(REALSXP, m));
+    memcpy(REAL(a), pu, (size_t) m * sizeof(double));
+    memcpy(REAL(b), pv, (size_t) m * sizeof(double));
+    SEXP call = PROTECT(lang3(fn, a, b));
+    SEXP r = PROTECT(eval(call, env));
+    if (!isReal(r) || XLENGTH(r) != m)
+        error("internal error: wrong result of the height function in C_plane_climb");
+    const double *h = REAL(r);
+    for (int i = 0; i < m; i++) {
+        double f = -h[i];
+        out[i] = R_FINITE(f) ? f : NM_BIG;
+    }
+    UNPROTECT(4);
+}
+
+SEXP C_plane_climb(SEXP fn, SEXP env, SEXP u_, SEXP v_, SEXP scale_, SEXP maxit_, SEXP reltol_)
+{
+    if (!isFunction(fn) || !isEnvironment(env) || !isReal(u_) || !isReal(v_) || !isReal(scale_))
+        error("internal error: wrong argument types in C_plane_climb");
+    R_xlen_t len = XLENGTH(u_);
+    int maxit = asInteger(maxit_);
+    double reltol = asReal(reltol_);
+    if (XLENGTH(v_) != len || XLENGTH(scale_) != len || len > 100000 ||
+        maxit == NA_INTEGER || ISNAN(reltol))
+        error("internal error: wrong arguments in C_plane_climb");
+    int K = (int) len;
+    const double *u = REAL(u_), *v = REAL(v_), *scale = REAL(scale_);
+    const double alpha = 1.0, bet = 0.5, gamm = 2.0;
+    SEXP out_ = PROTECT(allocMatrix(REALSXP, K, 2));
+    double *out = REAL(out_);
+    if (K == 0) { UNPROTECT(1); return out_; }
+    for (int k = 0; k < K; k++)
+        if (!R_FINITE(u[k]) || !R_FINITE(v[k]) || !(scale[k] > 0) || !R_FINITE(scale[k]))
+            error("internal error: wrong starting points in C_plane_climb");
+
+    Climb *S = (Climb *) R_alloc((size_t) K, sizeof(Climb));
+    /* at most two points of each climb are evaluated in one call */
+    double *pu = (double *) R_alloc((size_t) (2 * K), sizeof(double));
+    double *pv = (double *) R_alloc((size_t) (2 * K), sizeof(double));
+    double *f = (double *) R_alloc((size_t) (2 * K), sizeof(double));
+    int m;
+
+    /* the starting points, and from each a first triangle */
+    for (int k = 0; k < K; k++) {
+        pu[k] = u[k] / scale[k] * scale[k];
+        pv[k] = v[k] / scale[k] * scale[k];
+    }
+    climb_eval(fn, env, pu, pv, K, f);
+    for (int k = 0; k < K; k++) {
+        Climb *c = &S[k];
+        double x0[2] = { u[k] / scale[k], v[k] / scale[k] };
+        memset(c, 0, sizeof(Climb));
+        c->F[0] = f[k];
+        c->funcount = 1;
+        c->convtol = reltol * (fabs(f[k]) + reltol);
+        double step = 0.0, size = 0.0;
+        for (int i = 0; i < 2; i++)
+            if (0.1 * fabs(x0[i]) > step) step = 0.1 * fabs(x0[i]);
+        if (step == 0.0) step = 0.1;
+        for (int i = 0; i < 2; i++) c->P[i][0] = x0[i];
+        for (int j = 2; j <= 3; j++) {
+            for (int i = 0; i < 2; i++) c->P[i][j - 1] = x0[i];
+            double trystep = step;
+            while (c->P[j - 2][j - 1] == x0[j - 2]) {
+                c->P[j - 2][j - 1] = x0[j - 2] + trystep;
+                trystep *= 10;
+            }
+            size += trystep;
+        }
+        c->oldsize = size;
+        c->calcvert = 1;
+        c->L = 1;
+        if (maxit <= 0) c->done = 1;
+    }
+
+    for (;;) {
+        /* vertices that are new, after the start or after a shrink */
+        m = 0;
+        for (int k = 0; k < K; k++) {
+            Climb *c = &S[k];
+            if (c->done || !c->calcvert) continue;
+            for (int j = 0; j < 3; j++) if (j + 1 != c->L) {
+                pu[m] = c->P[0][j] * scale[k]; pv[m] = c->P[1][j] * scale[k]; m++;
+            }
+        }
+        climb_eval(fn, env, pu, pv, m, f);
+        m = 0;
+        for (int k = 0; k < K; k++) {
+            Climb *c = &S[k];
+            if (c->done || !c->calcvert) continue;
+            for (int j = 0; j < 3; j++) if (j + 1 != c->L) {
+                c->F[j] = f[m++];
+                c->funcount++;
+            }
+            c->calcvert = 0;
+        }
+
+        /* best and worst vertex, the test of convergence, and the reflected point */
+        m = 0;
+        int active = 0;
+        for (int k = 0; k < K; k++) {
+            Climb *c = &S[k];
+            if (c->done) continue;
+            c->VL = c->F[c->L - 1];
+            c->VH = c->VL;
+            c->H = c->L;
+            for (int j = 1; j <= 3; j++) {
+                if (j != c->L) {
+                    double fj = c->F[j - 1];
+                    if (fj < c->VL) { c->L = j; c->VL = fj; }
+                    if (fj > c->VH) { c->H = j; c->VH = fj; }
+                }
+            }
+            if (c->VH <= c->VL + c->convtol) { c->done = 1; continue; }
+            for (int i = 0; i < 2; i++) {
+                double temp = -c->P[i][c->H - 1];
+                for (int j = 0; j < 3; j++) temp += c->P[i][j];
+                c->P[i][3] = temp / 2;
+                c->B[i] = (1.0 + alpha) * c->P[i][3] - alpha * c->P[i][c->H - 1];
+            }
+            pu[m] = c->B[0] * scale[k]; pv[m] = c->B[1] * scale[k]; m++;
+            active++;
+        }
+        if (!active) break;
+        climb_eval(fn, env, pu, pv, m, f);
+
+        /* the second point of the step: farther out if the reflected point is
+           the best so far, and otherwise halfway back */
+        m = 0;
+        for (int k = 0; k < K; k++) {
+            Climb *c = &S[k];
+            if (c->done) continue;
+            c->VR = f[m];
+            c->funcount++;
+            if (c->VR < c->VL) {
+                c->expand = 1;
+                for (int i = 0; i < 2; i++) {
+                    double e = gamm * c->B[i] + (1 - gamm) * c->P[i][3];
+                    c->P[i][3] = c->B[i];
+                    c->B[i] = e;
+                }
+            } else {
+                c->expand = 0;
+                if (c->VR < c->VH) {
+                    for (int i = 0; i < 2; i++) c->P[i][c->H - 1] = c->B[i];
+                    c->F[c->H - 1] = c->VR;
+                }
+                for (int i = 0; i < 2; i++)
+                    c->B[i] = (1 - bet) * c->P[i][c->H - 1] + bet * c->P[i][3];
+            }
+            pu[m] = c->B[0] * scale[k]; pv[m] = c->B[1] * scale[k]; m++;
+        }
+        climb_eval(fn, env, pu, pv, m, f);
+        m = 0;
+        for (int k = 0; k < K; k++) {
+            Climb *c = &S[k];
+            if (c->done) continue;
+            double fb = f[m++];
+            c->funcount++;
+            if (c->expand) {
+                if (fb < c->VR) {
+                    for (int i = 0; i < 2; i++) c->P[i][c->H - 1] = c->B[i];
+                    c->F[c->H - 1] = fb;
+                } else {
+                    for (int i = 0; i < 2; i++) c->P[i][c->H - 1] = c->P[i][3];
+                    c->F[c->H - 1] = c->VR;
+                }
+            } else if (fb < c->F[c->H - 1]) {
+                for (int i = 0; i < 2; i++) c->P[i][c->H - 1] = c->B[i];
+                c->F[c->H - 1] = fb;
+            } else if (c->VR >= c->VH) {
+                /* shrink towards the best vertex */
+                double size = 0.0;
+                c->calcvert = 1;
+                for (int j = 0; j < 3; j++) if (j + 1 != c->L) {
+                    for (int i = 0; i < 2; i++) {
+                        c->P[i][j] = bet * (c->P[i][j] - c->P[i][c->L - 1]) + c->P[i][c->L - 1];
+                        size += fabs(c->P[i][j] - c->P[i][c->L - 1]);
+                    }
+                }
+                if (size < c->oldsize) c->oldsize = size;
+                else c->done = 1;
+            }
+            if (c->funcount > maxit) c->done = 1;
+        }
+    }
+    for (int k = 0; k < K; k++) {
+        out[k] = S[k].P[0][S[k].L - 1] * scale[k];
+        out[k + K] = S[k].P[1][S[k].L - 1] * scale[k];
+    }
     UNPROTECT(1);
     return out_;
 }

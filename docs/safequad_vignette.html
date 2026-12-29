@@ -1193,11 +1193,11 @@ relative error was 1e-8. Some of these results are inaccurate; see Table
 would be enough. When the integrand is a cheap vectorized function,
 these evaluations take little time because they are made in a few calls.
 On the computer that built this vignette, the integral of the normal
-density over the real line took 32 microseconds with
-<code>integrate()</code> and 34 microseconds with
+density over the real line took 34 microseconds with
+<code>integrate()</code> and 40 microseconds with
 <code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
-seconds with nested <code>integrate()</code>, 1.7 seconds with
-<code>hcubature()</code>, 2.2 seconds with <code>cuhre()</code>, and 0.9
+seconds with nested <code>integrate()</code>, 1.9 seconds with
+<code>hcubature()</code>, 2.3 seconds with <code>cuhre()</code>, and 0.9
 seconds with <code>safequad2d()</code>. The comparison is different when
 each evaluation is expensive (e.g. when the integrand itself requires a
 simulation or the solution of a differential equation). The cost is then

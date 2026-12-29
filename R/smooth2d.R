@@ -69,7 +69,7 @@ lattice.tables <- function(scan, N0 = 40L, close = c(2.3e-5, 1.1e-6, 2e-8), n.ed
 
 ## Returns a list: ok; value and abs.error if ok; the position (x, y) of a hidden
 ## feature, if the lattice found one; numbers of evaluations and calls.
-smooth2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, detect = 100)
+smooth2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, detect = 100, budget = Inf)
 {
     tb <- lattice.tables(scan)
     n.eval <- 0
@@ -77,6 +77,12 @@ smooth2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, detect = 100)
     infinite <- FALSE
     out <- function(ok, ...) list(ok = ok, evaluations = n.eval, calls = n.call,
                                   infinite = infinite, ...)
+    ## the stage is not started if its smallest number of evaluations exceeds the
+    ## number that is allowed
+    if (length(tb$rules[[1L]]$x)^2 + length(tb$k) > budget) {
+        infinite <- !all(is.finite(limits(mean(xlim))))
+        return(out(FALSE))
+    }
     len.x <- xlim[2L] - xlim[1L]
     ## Values of f times the length of the y range. The points are the pairs
     ## (u[k], v), or all combinations of u and v if k is missing.

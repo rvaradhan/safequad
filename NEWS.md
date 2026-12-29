@@ -1,3 +1,17 @@
+# safequad 0.10.1
+
+* `safequad2d()` has a new argument `max.total`, the approximate maximum of the total
+  number of evaluations (default 1e9). Before, the only limits were those of each inner
+  integral and of the number of inner integrals, and a few integrals ran to more than
+  a billion evaluations.
+* If the integrand is not finite at a point of an inner integral, the message now gives
+  both coordinates, "at x = ..., y = ...". Before, it gave the value of `y` and called
+  it `x`. With `log.f = TRUE` the coordinates are those of the original variables.
+* The uphill climbs of the search on regions with an infinite limit are made side by
+  side, in C. They are the same climbs as before, with fewer calls of the integrand:
+  about 150 in place of 1400 for a product of two t densities, which takes 0.025
+  seconds in place of 0.033.
+
 # safequad 0.10.0
 
 * `safequad2d()` has a new first stage for regions with an infinite limit. The
