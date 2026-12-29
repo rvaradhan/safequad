@@ -8,8 +8,9 @@
 }
 \usage{
 safequad2d(f, xlim, ylim, \dots, rel.tol = 1e-8, abs.tol = 0,
-           inner.tol = rel.tol / 100, scan = 150L, max.eval = 2e5, max.total = 1e9,
-           tiny = 1e-290, depth = 0.3, log.f = FALSE, stop.on.error = TRUE)
+           inner.tol = rel.tol / 100, scan = 150L, max.eval = 2e5,
+           max.total = 1e9, tiny = 1e-290, depth = 0.3, log.f = FALSE,
+           stop.on.error = TRUE)
 }
 \arguments{
   \item{f}{a function of \code{x} and \code{y}. It is called with two vectors of
@@ -144,11 +145,12 @@ dbvn <- function(x, y) {
 safequad2d(dbvn, c(0, Inf), c(0, Inf))
 0.25 + asin(rho) / (2 * pi)
 
-## the marginal likelihood of 10000 normal observations with unknown mean and
-## standard deviation, on the log scale
+## the marginal likelihood of 10000 normal observations with unknown
+## mean and standard deviation, on the log scale
 n <- 10000
 log.post <- function(mu, sigma) {
-  -n / 2 * log(2 * pi * sigma^2) - (4 * (n - 1) + n * (3 - mu)^2) / (2 * sigma^2) +
+  -n / 2 * log(2 * pi * sigma^2) -
+    (4 * (n - 1) + n * (3 - mu)^2) / (2 * sigma^2) +
     dnorm(mu, 0, 10, log = TRUE) + dexp(sigma, 1, log = TRUE)
 }
 safequad2d(log.post, c(-Inf, Inf), c(0, Inf), log.f = TRUE)

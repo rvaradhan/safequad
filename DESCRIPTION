@@ -1,15 +1,17 @@
 Package: safequad
 Title: Safeguarded Numerical Integration in One and Two Dimensions
-Version: 0.10.6
+Version: 0.10.7
 Authors@R: person("Ravi", "Varadhan", email = "ravi.varadhan@jhu.edu", role = c("aut", "cre"))
 Description: Safeguarded quadrature that warns when a result may be unreliable,
     for functions of one or two variables over finite or infinite ranges. No
     method that uses finitely many points can guarantee a correct result, and
     the documentation describes the known exceptions. The routines use
-    Clenshaw-Curtis quadrature for smooth integrands on finite ranges and
-    double-exponential quadrature otherwise. In two dimensions, a hexagonal
-    lattice is used to look for hidden features. They locate kinks, jumps,
-    interior singularities and narrow peaks and split the range there. They
+    the quadrature rule of Clenshaw and Curtis (1960)
+    <doi:10.1007/BF01386223> for smooth integrands on finite ranges and the
+    double-exponential rule of Takahasi and Mori (1974)
+    <doi:10.2977/PRIMS/1195192451> otherwise. In two dimensions, additional
+    points are used to look for hidden features. The routines locate kinks,
+    jumps, interior singularities and narrow peaks and split the range there. They
     analyze each end of the range separately to detect divergent integrals.
     Integrands can be given on the log scale, which is useful for likelihoods;
     the modes are then located automatically. The reported error is a cautious
@@ -19,9 +21,8 @@ Description: Safeguarded quadrature that warns when a result may be unreliable,
     more trustworthy, by reducing the chance that a feature of the integrand has
     been missed.
 License: GPL (>= 2)
+URL: https://github.com/rvaradhan/safequad
+BugReports: https://github.com/rvaradhan/safequad/issues
 Suggests: cubature, knitr, rmarkdown
 VignetteBuilder: knitr
 Encoding: UTF-8
-NeedsCompilation: yes
-Author: Ravi Varadhan [aut, cre]
-Maintainer: Ravi Varadhan <ravi.varadhan@jhu.edu>

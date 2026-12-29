@@ -455,7 +455,7 @@ the limit on the number of evaluations. We call a result
 one-dimensional routines are in the list <code>routines</code>. All of
 the code for the comparisons is in the file
 <code>system.file(&quot;doc&quot;, &quot;safequad.R&quot;, package = &quot;safequad&quot;)</code>. The
-results were computed with version 0.10.6 of <code>safequad</code>.</p>
+results were computed with version 0.10.7 of <code>safequad</code>.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>rel.tol <span class="ot">&lt;-</span> <span class="fl">1e-8</span></span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>max.eval <span class="ot">&lt;-</span> <span class="fl">1e6</span></span></code></pre></div>
 </div>
@@ -1226,11 +1226,11 @@ the largest absolute error of the four routines for this integral was
 would be enough. When the integrand is a cheap vectorized function,
 these evaluations take little time because they are made in a few calls.
 On the computer that built this vignette, the integral of the normal
-density over the real line took 34 microseconds with
-<code>integrate()</code> and 34 microseconds with
+density over the real line took 36 microseconds with
+<code>integrate()</code> and 38 microseconds with
 <code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
-seconds with nested <code>integrate()</code>, 1.6 seconds with
-<code>hcubature()</code>, 2.2 seconds with <code>cuhre()</code>, and 0.9
+seconds with nested <code>integrate()</code>, 1.8 seconds with
+<code>hcubature()</code>, 2.4 seconds with <code>cuhre()</code>, and 0.9
 seconds with <code>safequad2d()</code>. The comparison is different when
 each evaluation is expensive (e.g. when the integrand itself requires a
 simulation or the solution of a differential equation). The cost is then
@@ -1258,7 +1258,7 @@ the total number of evaluations, and the result is flagged when the
 limit is reached.</p>
 <p>On the log scale, the search for the modes needs additional
 evaluations. The integral for the cluster with ten million subjects in
-the previous section needed 1,444 evaluations and took 364
+the previous section needed 1,444 evaluations and took 370
 microseconds.</p>
 </div>
 <div id="where-safequad-fails" class="section level1">

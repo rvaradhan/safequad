@@ -1,3 +1,9 @@
+# safequad 0.10.7
+
+* Changes for CRAN: references, `URL` and `BugReports` in the DESCRIPTION file, new names
+  for two internal functions, and the vignette restores the graphical parameters and
+  options that it changes. The results are the same.
+
 # safequad 0.10.6
 
 * The printed result also shows the number of evaluations of the integrand, for example

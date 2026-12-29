@@ -5,7 +5,7 @@ safequad1d <- function(f, lower, upper, ..., rel.tol = 1e-8, abs.tol = 0,
     f <- match.fun(f)
     fun <- if (...length()) function(x) f(x, ...) else f
     res <- if (isTRUE(log.f))
-        log.integral(fun, lower, upper, rel.tol, abs.tol, points, scan, max.eval) else
+        logscale1d(fun, lower, upper, rel.tol, abs.tol, points, scan, max.eval) else
         integral(fun, lower, upper, points, rel.tol, abs.tol, scan, max.eval)
     if (stop.on.error && res$message != "OK") {
         if (grepl("divergent", res$message, fixed = TRUE))

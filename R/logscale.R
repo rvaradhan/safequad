@@ -46,7 +46,7 @@ find.modes <- function(g, lower, upper, extra = NULL, flat = 0.5, max.modes = 20
 }
 
 ## integral of exp(f) on the log scale
-log.integral <- function(f, lower, upper, rel.tol, abs.tol, points, scan, max.eval,
+logscale1d <- function(f, lower, upper, rel.tol, abs.tol, points, scan, max.eval,
                          drop = 50, max.repeat = 3L)
 {
     if (!is.numeric(lower) || !is.numeric(upper) || length(lower) != 1L ||
@@ -268,7 +268,7 @@ normal.fit <- function(mode, n.step = 40L, n.newton = 6L)
 }
 
 ## integral of exp(f) over two variables, on the log scale; run() integrates a function
-log.integral2 <- function(f, xlim, ylim, run, rel.tol, abs.tol, max.repeat = 3L)
+logscale2d <- function(f, xlim, ylim, run, rel.tol, abs.tol, max.repeat = 3L)
 {
     if (xlim[1L] >= xlim[2L] || (!is.function(ylim) && ylim[1L] >= ylim[2L]))
         stop("with 'log.f = TRUE', the limits must be increasing", call. = FALSE)

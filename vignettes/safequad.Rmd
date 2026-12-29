@@ -19,7 +19,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = has.cubature,
                       dpi = 110, fig.align = "center", out.width = "100%")
 library(safequad)
 ## the title has code font, which the index entry cannot have
-options(rmarkdown.html_vignette.check_title = FALSE)
+old.options <- options(rmarkdown.html_vignette.check_title = FALSE)
 ```
 
 ```{r no-cubature, echo = FALSE, eval = !has.cubature, results = "asis"}
@@ -230,6 +230,7 @@ panel <- function(x, y, xlab, ylab, at, labels, xlim) {
   axis(2, las = 1)
   box(bty = "l")
 }
+old.par <- par(no.readonly = TRUE)
 layout(matrix(c(1, 2, 3, 3), 2, byrow = TRUE), heights = c(1, 0.14))
 par(mar = c(4, 4.2, 1.2, 0.8), mgp = c(2.6, 0.7, 0), tcl = -0.3)
 panel(sizes, missed.binomial, "Sample size n", "Silently wrong (%)", 10^(3:9),
@@ -241,6 +242,8 @@ par(mar = c(0, 0, 0, 0))
 plot.new()
 legend("center", names(routines), col = color, pch = symbol, lty = type, lwd = 1.6,
        horiz = TRUE, bty = "n", text.width = 0.15)
+layout(1)
+par(old.par)
 ```
 
 ```{r figure-one-numbers, include = FALSE}
@@ -322,6 +325,7 @@ family.color <- c("smooth" = "#0072B2", "kink" = "#E69F00", "jump" = "#D55E00",
 family.symbol <- c("smooth" = 1, "kink" = 2, "jump" = 4, "singularity" = 0)
 limits <- c(5e-17, 1e-2)
 ticks <- 10^c(-15, -11, -7, -3)
+old.par <- par(no.readonly = TRUE)
 layout(matrix(c(1, 2, 3, 4, 4, 4), 2, byrow = TRUE), heights = c(1, 0.15))
 for (name in names(errors)) {
   par(mar = c(4, 5, 2, 0.6), mgp = c(3, 0.6, 0), tcl = -0.3)
@@ -342,6 +346,8 @@ par(mar = c(0, 0, 0, 0))
 plot.new()
 legend("center", names(families), col = family.color, pch = family.symbol,
        horiz = TRUE, bty = "n", cex = 1.1)
+layout(1)
+par(old.par)
 ```
 
 All three routines reported success for all of these integrals. For smooth integrands, the
@@ -998,3 +1004,7 @@ Piessens, R., de Doncker-Kapenga, E., Überhuber, C. W. and Kahaner, D. K. (1983
 
 Takahasi, H. and Mori, M. (1974). Double exponential formulas for numerical integration.
 *Publications of the Research Institute for Mathematical Sciences* **9**, 721--741.
+
+```{r restore, include = FALSE}
+options(old.options)
+```

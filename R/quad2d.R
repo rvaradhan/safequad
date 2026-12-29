@@ -32,7 +32,7 @@ safequad2d <- function(f, xlim, ylim, ..., rel.tol = 1e-8, abs.tol = 0,
         refine(first, function(tol)
             one(tol, max(inner.tol * tol / rel.tol, min(inner.tol, 1e-14))), rel.tol, abs.tol)
     }
-    res <- if (isTRUE(log.f)) log.integral2(fun, xlim, ylim, run, rel.tol, abs.tol) else
+    res <- if (isTRUE(log.f)) logscale2d(fun, xlim, ylim, run, rel.tol, abs.tol) else
         run(fun, xlim, ylim)
     if (stop.on.error && res$message != "OK") {
         if (grepl("divergent", res$message, fixed = TRUE) && !is.finite(res$value))
@@ -70,7 +70,7 @@ integral2 <- function(fun, xlim, ylim, rel.tol, abs.tol, inner.tol, scan, max.ev
         as.double(lim)
     }
     ## A function 'ylim' of the user is called for one x at a time. The function that
-    ## log.integral2() makes from two numbers takes all x at once and is marked.
+    ## logscale2d() makes from two numbers takes all x at once and is marked.
     all.limits <- function(x) {
         if (!is.function(ylim))
             return(matrix(as.double(ylim), 2L, length(x)))

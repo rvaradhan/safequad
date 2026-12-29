@@ -219,7 +219,8 @@ safequad1d(dnorm, 0, 1, mean = 0.3, sd = 1e-7, points = 0.3)
 set.seed(1)
 y <- rnorm(2000, mean = 5)
 log.post <- function(mu) {
-  vapply(mu, function(m) sum(dnorm(y, m, log = TRUE)), 0) + dnorm(mu, 0, 10, log = TRUE)
+  log.lik <- vapply(mu, function(m) sum(dnorm(y, m, log = TRUE)), 0)
+  log.lik + dnorm(mu, 0, 10, log = TRUE)
 }
 safequad1d(log.post, -Inf, Inf, log.f = TRUE)
 
