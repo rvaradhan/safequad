@@ -12,7 +12,7 @@
 
 <meta name="author" content="Ravi Varadhan" />
 
-<meta name="date" content="2026-12-28" />
+<meta name="date" content="2026-12-29" />
 
 <title>Reliable Quadrature Using safequad</title>
 
@@ -341,7 +341,7 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 <h1 class="title toc-ignore">Reliable Quadrature Using
 <code>safequad</code></h1>
 <h4 class="author">Ravi Varadhan</h4>
-<h4 class="date">December 28, 2026</h4>
+<h4 class="date">December 29, 2026</h4>
 
 
 <div id="TOC">
@@ -455,7 +455,7 @@ the limit on the number of evaluations. We call a result
 one-dimensional routines are in the list <code>routines</code>. All of
 the code for the comparisons is in the file
 <code>system.file(&quot;doc&quot;, &quot;safequad.R&quot;, package = &quot;safequad&quot;)</code>. The
-results were computed with version 0.10.4 of <code>safequad</code>.</p>
+results were computed with version 0.10.5 of <code>safequad</code>.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>rel.tol <span class="ot">&lt;-</span> <span class="fl">1e-8</span></span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>max.eval <span class="ot">&lt;-</span> <span class="fl">1e6</span></span></code></pre></div>
 </div>
@@ -626,6 +626,27 @@ of about 40 for <code>safequad1d()</code>, 2400 for
 <code>integrate()</code> and 3300 for <code>hcubature()</code>. The
 reported error of <code>safequad1d()</code> should therefore be regarded
 as a cautious estimate of the actual error.</p>
+<p>Because we used these integrals to develop the package, we also
+carried out a separate test with 1,740 integrals from published
+families. They are the six families of Genz (1984) in one and two
+dimensions, and twelve one-dimensional families from the QUADPACK book
+(Piessens et al., 1983), all with random parameters. We fixed the rules
+of the test before we ran it, and we did not change the package
+afterwards. <code>safequad</code> reported success for 1,173 of the
+1,200 integrals in one dimension and for all of the 540 integrals in two
+dimensions. None of these results had a relative error larger than 1e-6,
+whereas <code>integrate()</code> had 13 such results in one dimension
+and 10 in two dimensions, and <code>hcubature()</code> had 19 and 83.
+The routine <code>cuhre()</code> had 3 in two dimensions. Apart from
+rounding, the actual error of <code>safequad</code> was never more than
+10 times larger than the reported error. However,
+<code>safequad2d()</code> needed a median of 123,000 evaluations,
+compared with 50,000 for <code>integrate()</code>, 31,000 for
+<code>hcubature()</code> and 17,000 for <code>cuhre()</code>. Moreover,
+these families do not test the most difficult case for
+<code>safequad</code>, which is a narrow peak that the rest of the
+integrand does not reveal. The code and the results are in the folder
+<code>comparisons/published_families</code> of <a href="https://github.com/rvaradhan/safequad" class="uri">https://github.com/rvaradhan/safequad</a>.</p>
 </div>
 <div id="divergent-integrals" class="section level1">
 <h1>Divergent integrals</h1>
@@ -1206,10 +1227,10 @@ would be enough. When the integrand is a cheap vectorized function,
 these evaluations take little time because they are made in a few calls.
 On the computer that built this vignette, the integral of the normal
 density over the real line took 34 microseconds with
-<code>integrate()</code> and 38 microseconds with
+<code>integrate()</code> and 36 microseconds with
 <code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
-seconds with nested <code>integrate()</code>, 1.8 seconds with
-<code>hcubature()</code>, 2.3 seconds with <code>cuhre()</code>, and 0.9
+seconds with nested <code>integrate()</code>, 1.7 seconds with
+<code>hcubature()</code>, 2.2 seconds with <code>cuhre()</code>, and 0.9
 seconds with <code>safequad2d()</code>. The comparison is different when
 each evaluation is expensive (e.g. when the integrand itself requires a
 simulation or the solution of a differential equation). The cost is then
@@ -1237,7 +1258,7 @@ the total number of evaluations, and the result is flagged when the
 limit is reached.</p>
 <p>On the log scale, the search for the modes needs additional
 evaluations. The integral for the cluster with ten million subjects in
-the previous section needed 1,444 evaluations and took 370
+the previous section needed 1,444 evaluations and took 366
 microseconds.</p>
 </div>
 <div id="where-safequad-fails" class="section level1">
@@ -1316,6 +1337,9 @@ are more likely to be told when the answer should not be trusted.</p>
 <h1>References</h1>
 <p>Borchers, H. W. (2025). <em>pracma: Practical Numerical Math
 Functions</em>. R package version 2.4.6, <a href="https://CRAN.R-project.org/package=pracma" class="uri">https://CRAN.R-project.org/package=pracma</a>.</p>
+<p>Genz, A. (1984). Testing multidimensional integration routines. In
+<em>Tools, Methods and Languages for Scientific and Engineering
+Computation</em>, 81–94. North-Holland, Amsterdam.</p>
 <p>Genz, A. C. and Malik, A. A. (1980). An adaptive algorithm for
 numerical integration over an N-dimensional rectangular region.
 <em>Journal of Computational and Applied Mathematics</em>

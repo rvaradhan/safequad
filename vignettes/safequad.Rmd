@@ -1,7 +1,7 @@
 ---
 title: "Reliable Quadrature Using `safequad`"
 author: "Ravi Varadhan"
-date: "December 28, 2026"
+date: "December 29, 2026"
 output:
   rmarkdown::html_vignette:
     toc: true
@@ -388,6 +388,21 @@ reported as successful, the reported error was too small in 0.2% for `safequad1d
 error by a median factor of about 40 for `safequad1d()`, 2400 for `integrate()` and 3300 for
 `hcubature()`. The reported error of `safequad1d()` should therefore be regarded as a cautious
 estimate of the actual error.
+
+Because we used these integrals to develop the package, we also carried out a separate test
+with 1,740 integrals from published families. They are the six families of Genz (1984) in one
+and two dimensions, and twelve one-dimensional families from the QUADPACK book (Piessens et
+al., 1983), all with random parameters. We fixed the rules of the test before we ran it, and
+we did not change the package afterwards. `safequad` reported success for 1,173 of the 1,200
+integrals in one dimension and for all of the 540 integrals in two dimensions. None of these
+results had a relative error larger than 1e-6, whereas `integrate()` had 13 such results in one
+dimension and 10 in two dimensions, and `hcubature()` had 19 and 83. The routine `cuhre()` had 3
+in two dimensions. Apart from rounding, the actual error of `safequad` was never more than 10
+times larger than the reported error. However, `safequad2d()` needed a median of 123,000
+evaluations, compared with 50,000 for `integrate()`, 31,000 for `hcubature()` and 17,000 for
+`cuhre()`. Moreover, these families do not test the most difficult case for `safequad`, which is
+a narrow peak that the rest of the integrand does not reveal. The code and the results are in the folder
+`comparisons/published_families` of <https://github.com/rvaradhan/safequad>.
 
 # Divergent integrals
 
@@ -960,6 +975,9 @@ we are more likely to be told when the answer should not be trusted.
 
 Borchers, H. W. (2025). *pracma: Practical Numerical Math Functions*. R package version
 2.4.6, <https://CRAN.R-project.org/package=pracma>.
+
+Genz, A. (1984). Testing multidimensional integration routines. In *Tools, Methods and
+Languages for Scientific and Engineering Computation*, 81--94. North-Holland, Amsterdam.
 
 Genz, A. C. and Malik, A. A. (1980). An adaptive algorithm for numerical integration over
 an N-dimensional rectangular region. *Journal of Computational and Applied Mathematics*

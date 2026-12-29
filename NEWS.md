@@ -1,3 +1,10 @@
+# safequad 0.10.5
+
+* The vignette describes a separate test with 1,740 integrals from published families
+  (Genz, 1984, and the QUADPACK book). The code and the results are in the folder
+  `comparisons/published_families` of the GitHub repository. The functions of the
+  package are unchanged.
+
 # safequad 0.10.4
 
 * The vignette is updated for versions 0.10.0 to 0.10.3. Table 5 has a smooth integrand

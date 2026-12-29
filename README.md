@@ -82,7 +82,8 @@ variables, or for integrands that are vectors, we recommend the package
 - `comparisons` contains the scripts that compare `safequad` with `integrate()` and
   `cubature`. They are not part of the installed package. For example,
   `source("compare_1d.R")` in that folder reproduces the comparison on 16,400
-  one-dimensional integrals that is reported in the vignette.
+  one-dimensional integrals that is reported in the vignette. The folder
+  `published_families` has a separate test with 1,740 integrals from published families.
 
 ## License
 
