@@ -318,3 +318,41 @@ for (rate in c(1e-200, 1e-50, 1e50, 1e200)) {
 }
 r <- safequad1d(function(x) dnorm(x, 1e40, 1e38, log = TRUE), -Inf, Inf, log.f = TRUE)
 stopifnot(r$message == "OK", abs(r$value) < 1e-8)
+
+## regions with an infinite limit: the double-exponential rule in both directions and
+## the search on rings
+plane <- c(-Inf, Inf)
+r <- safequad2d(function(x, y) dnorm(x) * dnorm(y), plane, plane)
+stopifnot(r$message == "OK", abs(r$value - 1) < 1e-9, r$evaluations < 2e5, r$calls < 10)
+r <- safequad2d(function(x, y) exp(-x - 2 * y), c(0, Inf), c(0, Inf))
+stopifnot(r$message == "OK", abs(r$value - 0.5) < 1e-9, r$evaluations < 2e5)
+r <- safequad2d(function(x, y) dnorm(x) * y^2, plane, c(0, 1))
+stopifnot(r$message == "OK", abs(r$value - 1 / 3) < 1e-9, r$evaluations < 2e5)
+r <- safequad2d(function(x, y) dnorm(x) * y^2, plane, c(1, 0))
+stopifnot(r$message == "OK", abs(r$value + 1 / 3) < 1e-9)
+## heavy tails along the axes are not taken for hidden peaks
+r <- safequad2d(function(x, y) dcauchy(x) * dcauchy(y), plane, plane)
+stopifnot(r$message == "OK", abs(r$value - 1) < 1e-9, r$evaluations < 2e5)
+## a narrow peak far from the main part is found by its tail
+r <- safequad2d(function(x, y) 0.5 * dnorm(x) * dnorm(y) +
+                    0.5 * dnorm(x, 20, 0.05) * dnorm(y, -15, 0.05), plane, plane)
+stopifnot(r$message == "OK", abs(r$value - 1) < 1e-8)
+## positive and negative parts that cancel by symmetry: the rule must still be resolved
+r <- safequad2d(function(x, y) x * y * dnorm(x) * dnorm(y), plane, plane, abs.tol = 1e-9)
+stopifnot(r$message == "OK", abs(r$value) < 1e-9, r$evaluations < 2e5)
+## limits of y that differ in a short interval of x
+wide <- function(x) cbind(0, ifelse(abs(x - 0.123) < 0.004, 5, 1))
+r <- safequad2d(function(x, y) dnorm(x) * dnorm(y), plane, wide)
+stopifnot(r$message == "OK",
+          abs(r$value - (pnorm(1) - 0.5) - (pnorm(0.127) - pnorm(0.119)) * (pnorm(5) - pnorm(1))) < 1e-8)
+## divergent, with a kink, strongly correlated: left to the nested integrals
+r <- safequad2d(function(x, y) 1 / (1 + x^2 + y^2), plane, plane, stop.on.error = FALSE)
+stopifnot(grepl("divergent", r$message))
+r <- safequad2d(function(x, y) abs(x - y) * exp(-x^2 - y^2), plane, plane)
+stopifnot(r$message == "OK", abs(r$value - sqrt(2 * pi)) < 1e-8)
+r <- safequad2d(function(x, y) exp(-(x^2 - 1.98 * x * y + y^2) / (2 * (1 - 0.99^2))), plane, plane)
+stopifnot(r$message == "OK", abs(r$value - 2 * pi * sqrt(1 - 0.99^2)) < 1e-8)
+## on the log scale the variables are centered and scaled first
+r <- safequad2d(function(x, y) dnorm(x, 3, 0.01, log = TRUE) + dnorm(y, -50, 100, log = TRUE),
+                plane, plane, log.f = TRUE)
+stopifnot(r$message == "OK", abs(r$value) < 1e-8, r$evaluations < 2e5)

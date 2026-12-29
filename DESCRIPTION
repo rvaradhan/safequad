@@ -1,6 +1,6 @@
 Package: safequad
 Title: Safeguarded Numerical Integration in One and Two Dimensions
-Version: 0.9.1
+Version: 0.10.0
 Authors@R: person("Ravi", "Varadhan", email = "ravi.varadhan@jhu.edu", role = c("aut", "cre"))
 Description: Safeguarded quadrature that warns when a result may be unreliable,
     for functions of one or two variables over finite or infinite ranges. No

@@ -1,3 +1,20 @@
+# safequad 0.10.0
+
+* `safequad2d()` has a new first stage for regions with an infinite limit. The
+  double-exponential rule is applied in both directions at once, and a separate search
+  on rings around the main part of the integrand looks for hidden features. A smooth
+  integrand on the plane, a half plane or a strip needs about 75,000 to 120,000
+  evaluations in place of 0.2 to 2 million. In tests with narrow peaks hidden in or
+  far from a broad density, the search missed about as many peaks as the nested
+  integrals, or fewer. If the stage does not succeed, the integrals are nested as
+  before.
+* With `scan` from 30 to 99 the same stage is used on such regions with fewer search
+  points (about 16,000 to 55,000 evaluations for a smooth integrand). Narrow peaks
+  are then missed much more often than with the default.
+* An integral over such a region that is 0 because positive and negative parts cancel,
+  such as the mean of `x * y` for independent variables, is computed by the new stage
+  when `abs.tol` is given.
+
 # safequad 0.9.1
 
 * A finite range whose length overflows, such as `(-1e308, 1e308)`, ended the R

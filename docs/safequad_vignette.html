@@ -1099,7 +1099,7 @@ exponential prior.</p>
 <span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a>    <span class="fu">dnorm</span>(mu, <span class="dv">0</span>, <span class="dv">10</span>, <span class="at">log =</span> <span class="cn">TRUE</span>) <span class="sc">+</span> <span class="fu">dexp</span>(sigma, <span class="dv">1</span>, <span class="at">log =</span> <span class="cn">TRUE</span>)</span>
 <span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a>}</span>
 <span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="fu">safequad2d</span>(log.posterior2, <span class="fu">c</span>(<span class="sc">-</span><span class="cn">Inf</span>, <span class="cn">Inf</span>), <span class="fu">c</span>(<span class="dv">0</span>, <span class="cn">Inf</span>), <span class="at">log.f =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; log of the integral: -21128.72 with estimated error 5.1e-10</span></span></code></pre></div>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; log of the integral: -21128.72 with estimated error 4.7e-09</span></span></code></pre></div>
 </div>
 <div id="what-the-protection-costs" class="section level1">
 <h1>What the protection costs</h1>
@@ -1177,7 +1177,7 @@ relative error was 1e-8. Some of these results are inaccurate; see Table
 <td align="right">45,675</td>
 <td align="right">145,673</td>
 <td align="right">39,455</td>
-<td align="right">649,688</td>
+<td align="right">700,313</td>
 </tr>
 <tr class="even">
 <td align="left">1 / sqrt(x^2 + y^2) on the unit square</td>
@@ -1193,11 +1193,11 @@ relative error was 1e-8. Some of these results are inaccurate; see Table
 would be enough. When the integrand is a cheap vectorized function,
 these evaluations take little time because they are made in a few calls.
 On the computer that built this vignette, the integral of the normal
-density over the real line took 36 microseconds with
-<code>integrate()</code> and 38 microseconds with
+density over the real line took 32 microseconds with
+<code>integrate()</code> and 34 microseconds with
 <code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
-seconds with nested <code>integrate()</code>, 1.8 seconds with
-<code>hcubature()</code>, 2.3 seconds with <code>cuhre()</code>, and 0.8
+seconds with nested <code>integrate()</code>, 1.7 seconds with
+<code>hcubature()</code>, 2.2 seconds with <code>cuhre()</code>, and 0.9
 seconds with <code>safequad2d()</code>. The comparison is different when
 each evaluation is expensive (e.g. when the integrand itself requires a
 simulation or the solution of a differential equation). The cost is then

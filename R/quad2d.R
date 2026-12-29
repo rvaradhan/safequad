@@ -57,18 +57,31 @@ integral2 <- function(fun, xlim, ylim, rel.tol, abs.tol, inner.tol, scan, max.ev
         if (is.function(ylim)) vapply(x, limits, numeric(2L)) else
             matrix(as.double(ylim), 2L, length(x))
     }
-    ## smooth functions on finite regions
+    ## smooth functions: on finite regions a grid of Chebyshev points, on regions with
+    ## an infinite limit the double-exponential rule in both directions
     hint <- NULL
-    if (length(scan) == 1L && isTRUE(scan >= 100) && all(is.finite(xlim)) &&
-        xlim[1L] != xlim[2L] && (is.function(ylim) || all(is.finite(ylim)))) {
-        first <- smooth2d(fun, xlim, all.limits, rel.tol, abs.tol, min(scan, 1024))
+    if (length(scan) == 1L && isTRUE(scan >= 30) && xlim[1L] != xlim[2L]) {
+        first <- NULL
+        finite <- all(is.finite(xlim)) && (is.function(ylim) || all(is.finite(ylim)))
+        if (finite && scan < 100)
+            first <- list(ok = FALSE, infinite = FALSE, evaluations = 0, calls = 0)
+        else if (finite)
+            first <- smooth2d(fun, xlim, all.limits, rel.tol, abs.tol, min(scan, 1024))
+        if (is.null(first) || (!first$ok && first$infinite)) {
+            if (!is.null(first)) {
+                n.eval <- first$evaluations
+                n.call <- first$calls
+            }
+            first <- plane2d(fun, xlim, all.limits, rel.tol, abs.tol, min(scan, 1024),
+                             constant = !is.function(ylim))
+        }
+        n.eval <- n.eval + first$evaluations
+        n.call <- n.call + first$calls
         if (first$ok)
             return(structure(list(value = first$value, abs.error = first$abs.error,
-                                  message = "OK", evaluations = first$evaluations,
-                                  calls = first$calls, points = numeric(0)),
+                                  message = "OK", evaluations = n.eval,
+                                  calls = n.call, points = numeric(0)),
                              class = "safequad"))
-        n.eval <- first$evaluations
-        n.call <- first$calls
         hint <- first$where
     }
     ## all inner integrals that the outer integral asks for

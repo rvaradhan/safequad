@@ -3,8 +3,8 @@
 \title{Integration of a Function of Two Variables}
 \description{
   Integrates a function of two variables over a rectangle, or over a region whose
-  limits for \code{y} depend on \code{x}. Smooth functions on finite regions are
-  integrated directly, and all others by nested calls of \code{\link{safequad1d}}.
+  limits for \code{y} depend on \code{x}. Smooth functions are integrated directly,
+  and all others by nested calls of \code{\link{safequad1d}}.
 }
 \usage{
 safequad2d(f, xlim, ylim, \dots, rel.tol = 1e-8, abs.tol = 0,
@@ -52,8 +52,28 @@ safequad2d(f, xlim, ylim, \dots, rel.tol = 1e-8, abs.tol = 0,
   error estimate. A hexagonal lattice covers a region with the fewest points for a
   given largest gap.
 
+  If a limit is infinite and \code{scan} is at least 30, the double-exponential
+  rule of \code{\link{safequad1d}} is first applied in both directions at once,
+  with up to 225 points in each direction. The result is accepted only if the rule
+  has converged, the integrand is smooth, and the part beyond the points is
+  negligible. The function is then also evaluated at the points of a search for
+  hidden features, about 70000 for the default \code{scan}. These points lie on
+  rings around the main part of the integrand. Their spacing is constant within 4.5
+  times the scale of the main part and grows in proportion to the distance from its
+  center farther out. Far from the main part the background is practically zero,
+  so that a point reveals a narrow peak by its tail, from a distance that is
+  proportional to the distance of the peak from the center. A value that is clearly
+  larger than its neighbors is followed uphill to the nearest maximum, and the
+  maximum must agree with the rule. A smooth integrand then needs about 75000 to
+  120000 evaluations, in place of 0.2 to 2 million with nested integrals. In tests
+  with a narrow peak inside or far from a broad density, this search missed about
+  as many peaks as nested integrals, or fewer. The number of search points is
+  proportional to the square of \code{scan}. With \code{scan = 30} a smooth
+  integrand needs about 16000 to 55000 evaluations, but narrow peaks are missed
+  much more often.
+
   In all other cases the integrals are nested, and the inner integral is over
-  \code{y}. If the lattice found a hidden feature, the ranges are split there. The
+  \code{y}. If a search found a hidden feature, the ranges are split there. The
   number of evaluations is the product of the numbers for the two directions, so
   the cost can be large. The following often helps.
   \itemize{

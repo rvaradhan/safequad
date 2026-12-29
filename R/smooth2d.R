@@ -74,7 +74,9 @@ smooth2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, detect = 100)
     tb <- lattice.tables(scan)
     n.eval <- 0
     n.call <- 0
-    out <- function(ok, ...) list(ok = ok, evaluations = n.eval, calls = n.call, ...)
+    infinite <- FALSE
+    out <- function(ok, ...) list(ok = ok, evaluations = n.eval, calls = n.call,
+                                  infinite = infinite, ...)
     len.x <- xlim[2L] - xlim[1L]
     ## Values of f times the length of the y range. The points are the pairs
     ## (u[k], v), or all combinations of u and v if k is missing.
@@ -82,8 +84,10 @@ smooth2d <- function(f, xlim, limits, rel.tol, abs.tol, scan, detect = 100)
         x <- xlim[1L] + len.x * u
         lim <- limits(x)
         ## an infinite range of y: this stage cannot be used, and f is not called
-        if (!all(is.finite(lim)))
+        if (!all(is.finite(lim))) {
+            infinite <<- TRUE
             return(list(z = NaN))
+        }
         low <- lim[1L, ]
         len <- lim[2L, ] - low
         if (is.null(k)) {

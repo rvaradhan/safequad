@@ -2003,10 +2003,18 @@ SEXP C_message(SEXP code)
     return mkString(messages[k < 0 || k > 7 ? 0 : k]);
 }
 
+/* in plane2d.c */
+SEXP C_plane_fit(SEXP g_, SEXP h_, SEXP tmax_, SEXP tx_, SEXP ty_, SEXP order_, SEXP small_);
+SEXP C_plane_high(SEXP size_, SEXP neighbor_, SEXP above_);
+SEXP C_plane_groups(SEXP u_, SEXP v_, SEXP gap_, SEXP factor_);
+
 static const R_CallMethodDef calls[] = {
     {"C_quad1d", (DL_FUNC) &C_quad1d, 10},
     {"C_inner", (DL_FUNC) &C_inner, 9},
     {"C_message", (DL_FUNC) &C_message, 1},
+    {"C_plane_fit", (DL_FUNC) &C_plane_fit, 7},
+    {"C_plane_high", (DL_FUNC) &C_plane_high, 3},
+    {"C_plane_groups", (DL_FUNC) &C_plane_groups, 4},
     {NULL, NULL, 0}
 };
 
