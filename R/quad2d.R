@@ -69,9 +69,14 @@ integral2 <- function(fun, xlim, ylim, rel.tol, abs.tol, inner.tol, scan, max.ev
             stop("'ylim' did not return two numbers at x = ", format(x), call. = FALSE)
         as.double(lim)
     }
+    ## A function 'ylim' of the user is called for one x at a time. The function that
+    ## log.integral2() makes from two numbers takes all x at once and is marked.
     all.limits <- function(x) {
-        if (is.function(ylim)) vapply(x, limits, numeric(2L)) else
-            matrix(as.double(ylim), 2L, length(x))
+        if (!is.function(ylim))
+            return(matrix(as.double(ylim), 2L, length(x)))
+        if (isTRUE(attr(ylim, "safequad.all")))
+            return(ylim(x))
+        vapply(x, limits, numeric(2L))
     }
     ## smooth functions: on finite regions a grid of Chebyshev points, on regions with
     ## an infinite limit the double-exponential rule in both directions

@@ -2024,6 +2024,10 @@ SEXP C_plane_high(SEXP size_, SEXP neighbor_, SEXP above_);
 SEXP C_plane_groups(SEXP u_, SEXP v_, SEXP gap_, SEXP factor_);
 SEXP C_plane_climb(SEXP fn, SEXP env, SEXP u_, SEXP v_, SEXP scale_, SEXP maxit_, SEXP reltol_);
 
+/* in modes.c */
+SEXP C_find_modes(SEXP g, SEXP env, SEXP lower_, SEXP upper_, SEXP extra_, SEXP unit_,
+                  SEXP near_, SEXP far_, SEXP set_);
+
 static const R_CallMethodDef calls[] = {
     {"C_quad1d", (DL_FUNC) &C_quad1d, 10},
     {"C_inner", (DL_FUNC) &C_inner, 10},
@@ -2032,6 +2036,7 @@ static const R_CallMethodDef calls[] = {
     {"C_plane_high", (DL_FUNC) &C_plane_high, 3},
     {"C_plane_groups", (DL_FUNC) &C_plane_groups, 4},
     {"C_plane_climb", (DL_FUNC) &C_plane_climb, 7},
+    {"C_find_modes", (DL_FUNC) &C_find_modes, 9},
     {NULL, NULL, 0}
 };
 

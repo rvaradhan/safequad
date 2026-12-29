@@ -20,141 +20,29 @@ start.grid <- function(lower, upper, n = 171L)
     x[x > lower & x < upper]
 }
 
-## Returns the largest value found, the positions of the modes, and whether the range
-## should be split there. A mode that is wide compared with the range needs no split.
+## Returns the largest value found, the positions of the modes, their values and
+## scales, and whether the range should be split there. A mode that is wide compared
+## with the range needs no split. The search is in C (src/modes.c): it starts at the
+## points of start.grid() and at 'extra', continues on an infinite range where the
+## integrand has not decayed, narrows the interval around each local maximum until
+## the values in it differ by less than 'flat', and then looks for other modes at
+## distances that grow by the factor 'ratio'.
 find.modes <- function(g, lower, upper, extra = NULL, flat = 0.5, max.modes = 20L,
                        max.round = 60L, n.inner = 5L, ratio = 1.1, narrow = 0.01,
-                       limit.exp = 300, decades = 20L)
+                       limit.exp = 300, decades = 20L, n = 171L)
 {
-    x <- numeric(0)
-    y <- numeric(0)
-    ## Points at which f is not a number are left out. This can happen exactly at a
-    ## singularity. Returns FALSE if there is no new point.
-    add <- function(z) {
-        z <- unique(z[z > lower & z < upper & !(z %in% x)])
-        v <- if (length(z)) g(z, nan.ok = TRUE)
-        z <- z[!is.na(v)]
-        if (!length(z))
-            return(FALSE)
-        x <<- c(x, z)
-        y <<- c(y, v[!is.na(v)])
-        o <- order(x)
-        x <<- x[o]
-        y <<- y[o]
-        TRUE
-    }
-    if (!add(c(start.grid(lower, upper), extra)))
+    key <- paste("modes", n)
+    if (is.null(tables[[key]]))
+        tables[[key]] <- list(unit = (seq_len(n) - 0.5) / n, near = 10^-(3:15),
+                              far = 10^seq(-10, 10, length.out = n))
+    tb <- tables[[key]]
+    m <- .Call(C_find_modes, g, environment(), as.double(lower), as.double(upper),
+               as.double(extra), tb$unit, tb$near, tb$far,
+               as.double(c(flat, max.modes, max.round, n.inner, ratio, narrow, limit.exp,
+                           decades)))
+    if (is.null(m))
         stop("log of the integrand is NA or NaN at all points tried", call. = FALSE)
-    ## On an infinite range the starting points cover the distances 1e-10 to 1e10 from
-    ## the finite end, or from 0. The contribution of a range of distances is about
-    ## f times the distance. Where this product does not decrease at the outermost
-    ## point, the search continues in that direction, up to the limits of the numbers.
-    ## The same holds towards an end at 0.
-    if (!is.finite(upper - lower)) {
-        origin <- if (is.finite(lower)) lower else if (is.finite(upper)) upper else 0
-        steps <- seq_len(4L * decades) / 4
-        ## 'last' and 'previous' are the indices of the outermost point and its neighbor
-        extend <- function(last, previous, outward) {
-            d <- abs(x[c(last, previous)] - origin)
-            v <- y[c(last, previous)] + log(d)
-            if (!all(is.finite(v)) || d[1L] == 0 || !(v[1L] >= v[2L]))
-                return(FALSE)
-            e <- log10(d[1L])
-            if (outward && e >= limit.exp || !outward && e <= -limit.exp)
-                return(FALSE)
-            new <- if (outward) 10^pmin(e + steps, limit.exp) else 10^pmax(e - steps, -limit.exp)
-            add(origin + sign(x[last] - origin) * unique(new))
-        }
-        for (round in seq_len(2L * (limit.exp %/% decades))) {
-            n <- length(x)
-            if (n < 3L)
-                break
-            more <- FALSE
-            if (is.finite(lower)) {
-                more <- extend(n, n - 1L, TRUE)
-                if (origin == 0)
-                    more <- extend(1L, 2L, FALSE) || more
-            } else if (is.finite(upper)) {
-                more <- extend(1L, 2L, TRUE)
-                if (origin == 0) {
-                    n <- length(x)
-                    more <- extend(n, n - 1L, FALSE) || more
-                }
-            } else {
-                more <- extend(n, n - 1L, TRUE)
-                more <- extend(1L, 2L, TRUE) || more
-            }
-            if (!more)
-                break
-        }
-    }
-    mode <- numeric(0)
-    width <- numeric(0)
-    edge <- logical(0)
-    ## a local maximum counts only if there is a dip between it and the known modes
-    next.candidate <- function() {
-        n <- length(x)
-        k <- which(y > c(-Inf, y[-n]) & y >= c(y[-1L], -Inf) & y > -Inf)
-        for (i in k[order(-y[k])]) {
-            dip <- vapply(mode, function(m) {
-                between <- x >= min(m, x[i]) & x <= max(m, x[i])
-                min(y[between])
-            }, 0)
-            if (!any(dip > y[i] - flat))
-                return(i)
-        }
-        NULL
-    }
-    while (length(mode) < max.modes) {
-        i <- next.candidate()
-        if (is.null(i))
-            break
-        ## narrow the interval until the values in it differ little
-        for (round in seq_len(max.round)) {
-            a <- if (i > 1L) x[i - 1L] else x[i]
-            b <- if (i < length(x)) x[i + 1L] else x[i]
-            ends <- y[max(i - 1L, 1L):min(i + 1L, length(x))]
-            if (y[i] == Inf || y[i] - min(ends) <= flat ||
-                b - a <= 16 * .Machine$double.eps * abs(x[i]))
-                break
-            s <- seq_len(n.inner) / (n.inner + 1)
-            if (!add(c(a + (x[i] - a) * s, x[i] + (b - x[i]) * s)))
-                break
-            inside <- which(x >= a & x <= b)
-            i <- inside[which.max(y[inside])]
-        }
-        edge <- c(edge, i == 1L || i == length(x))
-        at <- x[i]
-        size <- max(b - a, 16 * .Machine$double.eps * abs(at))
-        mode <- c(mode, at)
-        width <- c(width, size)
-        ## look for other modes at increasing distances from this one
-        reach <- if (is.finite(upper - lower)) upper - lower else 1e4 * max(size, abs(at), 1)
-        step <- size * ratio^seq(0, ceiling(log(min(max(reach / size, 1), 1e300)) / log(ratio)))
-        add(c(at - step, at + step))
-    }
-    ## a mode at the outermost point is at the end of the range, not inside it
-    finite <- y < Inf
-    ## Scale of a mode: the distance to the nearest point at which the logarithm is
-    ## lower by 'flat'. At a mode next to an end only one side counts, and the mode
-    ## must be level there: where the logarithm still rises, there is no scale.
-    value <- y[match(mode, x)]
-    scale <- vapply(seq_along(mode), function(j) {
-        lower.by <- is.finite(y) & y <= value[j] - flat
-        d <- abs(x[lower.by] - mode[j])
-        if (!length(d) || !is.finite(value[j]))
-            return(NA_real_)
-        if (edge[j]) {
-            i <- match(mode[j], x)
-            k <- if (i == 1L) 2L else i - 1L
-            if (length(x) < 2L || !(abs(y[i] - y[k]) < 0.1 * flat))
-                return(NA_real_)
-        }
-        min(d)
-    }, 0)
-    list(top = if (any(finite)) max(y[finite]) else 0, at = mode,
-         value = value, scale = scale, edge = edge,
-         split = !edge & (!is.finite(upper - lower) | width < narrow * (upper - lower)))
+    m
 }
 
 ## integral of exp(f) on the log scale
@@ -201,11 +89,16 @@ log.integral <- function(f, lower, upper, rel.tol, abs.tol, points, scan, max.ev
             x <- at + width * u
             ## rounding can move a point onto an end of the range or beyond it
             inside <- x > lower & x < upper
-            y <- rep(-Inf, length(x))
-            if (any(inside))
-                y[inside] <- g(x[inside], nan.ok = TRUE) - top
+            if (all(inside))
+                y <- g(x, nan.ok = TRUE) - top
+            else {
+                y <- rep(-Inf, length(x))
+                if (any(inside))
+                    y[inside] <- g(x[inside], nan.ok = TRUE) - top
+            }
             ## limited so that a missed mode cannot overflow; Inf marks a singularity
-            y[!is.na(y) & y > 600 & y < Inf] <- 600
+            if (any(y > 600, na.rm = TRUE))
+                y[!is.na(y) & y > 600 & y < Inf] <- 600
             exp(y)
         }
         r <- tryCatch(integral(h, (lower - at) / width, (upper - at) / width,
@@ -437,8 +330,17 @@ log.integral2 <- function(f, xlim, ylim, run, rel.tol, abs.tol, max.repeat = 3L)
             z[z > 600 & z < Inf] <- 600
             exp(z)
         }
-        res <- tryCatch(run(h, (xlim - a[1L]) / s[1L], function(u)
-            (limits(a[1L] + s[1L] * u) - a[2L] - b * s[1L] * u) / s[2L]),
+        ## the limits of v: infinite limits stay as they are, and from two numbers the
+        ## limits are computed for all u at once
+        vlim <- if (is.function(ylim)) function(u)
+            (limits(a[1L] + s[1L] * u) - a[2L] - b * s[1L] * u) / s[2L] else
+            if (all(is.infinite(ylim))) as.double(ylim) else
+            structure(function(u) {
+                shift <- b * s[1L] * u
+                rbind((as.double(ylim[1L]) - a[2L] - shift) / s[2L],
+                      (as.double(ylim[2L]) - a[2L] - shift) / s[2L])
+            }, safequad.all = TRUE)
+        res <- tryCatch(run(h, (xlim - a[1L]) / s[1L], vlim),
             error = function(e) {
                 ## the position in a message refers to u and v
                 msg <- conditionMessage(e)

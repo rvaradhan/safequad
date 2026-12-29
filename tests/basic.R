@@ -405,3 +405,19 @@ for (case in 1:20) {
               abs(height(side[, 1L], side[, 2L]) - height(single[, 1L], single[, 2L])) <
                   1e-4 * (1 + abs(height(single[, 1L], single[, 2L]))))
 }
+
+## the search for the modes on the log scale
+value <- function(f) function(x, nan.ok = FALSE) as.double(f(x))
+m <- safequad:::find.modes(value(function(x) dnorm(x, 3, 0.01, log = TRUE)), -Inf, Inf)
+stopifnot(length(m$at) == 1L, abs(m$at - 3) < 0.01, m$scale > 0.005, m$scale < 0.02, m$split,
+          !m$edge, abs(m$top - dnorm(0, 0, 0.01, log = TRUE)) < 0.5)
+m <- safequad:::find.modes(value(function(x) log(0.5 * dnorm(x, 0.2, 0.01) + 0.5 * dnorm(x, 0.7, 0.001))),
+                           0, 1)
+stopifnot(length(m$at) == 2L, min(abs(m$at - 0.2)) < 0.01, min(abs(m$at - 0.7)) < 0.001)
+m <- safequad:::find.modes(value(function(x) -x), 0, Inf)
+stopifnot(length(m$at) == 1L, m$edge, !m$split)
+m <- safequad:::find.modes(value(function(x) dlnorm(x, 65, 1, log = TRUE)), 0, Inf)
+stopifnot(abs(log(m$at[which.max(m$value)]) - 64) < 0.5)
+e <- tryCatch(safequad:::find.modes(value(function(x) rep(NaN, length(x))), 0, 1),
+              error = conditionMessage)
+stopifnot(identical(e, "log of the integrand is NA or NaN at all points tried"))

@@ -1,3 +1,17 @@
+# safequad 0.10.3
+
+* `safequad1d()` with `log.f = TRUE` is two to three times faster: for example, 130
+  microseconds in place of 410 for a binomial likelihood on (0, 1), and 280 in place
+  of 580 for one cluster of a logistic model with a random intercept. The search for
+  the modes is now in C. It evaluates the integrand at the same points as before, and
+  the results are the same.
+
+# safequad 0.10.2
+
+* `safequad2d()` with `log.f = TRUE` is about four times faster for a smooth integrand
+  on a region with an infinite limit (0.04 seconds in place of 0.15). The limits of
+  `y` were computed for one point of the search at a time. The results are the same.
+
 # safequad 0.10.1
 
 * `safequad2d()` has a new argument `max.total`, the approximate maximum of the total
