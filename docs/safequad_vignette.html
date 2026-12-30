@@ -12,7 +12,7 @@
 
 <meta name="author" content="Ravi Varadhan" />
 
-<meta name="date" content="2026-12-29" />
+<meta name="date" content="2026-12-30" />
 
 <title>Reliable Quadrature Using safequad</title>
 
@@ -341,7 +341,7 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 <h1 class="title toc-ignore">Reliable Quadrature Using
 <code>safequad</code></h1>
 <h4 class="author">Ravi Varadhan</h4>
-<h4 class="date">December 29, 2026</h4>
+<h4 class="date">December 30, 2026</h4>
 
 
 <div id="TOC">
@@ -364,6 +364,8 @@ dimensions</a></li>
 <li><a href="#a-statistical-example-random-effects-models" id="toc-a-statistical-example-random-effects-models">A statistical
 example: random-effects models</a></li>
 <li><a href="#what-the-protection-costs" id="toc-what-the-protection-costs">What the protection costs</a></li>
+<li><a href="#comparison-with-routines-in-python-and-octave" id="toc-comparison-with-routines-in-python-and-octave">Comparison with
+routines in Python and Octave</a></li>
 <li><a href="#where-safequad-fails" id="toc-where-safequad-fails">Where
 <code>safequad</code> fails</a></li>
 <li><a href="#which-routine-should-we-use" id="toc-which-routine-should-we-use">Which routine should we
@@ -455,7 +457,7 @@ the limit on the number of evaluations. We call a result
 one-dimensional routines are in the list <code>routines</code>. All of
 the code for the comparisons is in the file
 <code>system.file(&quot;doc&quot;, &quot;safequad.R&quot;, package = &quot;safequad&quot;)</code>. The
-results were computed with version 0.10.8 of <code>safequad</code>.</p>
+results were computed with version 0.10.9 of <code>safequad</code>.</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>rel.tol <span class="ot">&lt;-</span> <span class="fl">1e-8</span></span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>max.eval <span class="ot">&lt;-</span> <span class="fl">1e6</span></span></code></pre></div>
 </div>
@@ -1226,11 +1228,11 @@ the largest absolute error of the four routines for this integral was
 would be enough. When the integrand is a cheap vectorized function,
 these evaluations take little time because they are made in a few calls.
 On the computer that built this vignette, the integral of the normal
-density over the real line took 36 microseconds with
-<code>integrate()</code> and 40 microseconds with
+density over the real line took 38 microseconds with
+<code>integrate()</code> and 38 microseconds with
 <code>safequad1d()</code>. The eight integrals of Table 2 took 0.4
 seconds with nested <code>integrate()</code>, 2.0 seconds with
-<code>hcubature()</code>, 2.3 seconds with <code>cuhre()</code>, and 0.9
+<code>hcubature()</code>, 2.5 seconds with <code>cuhre()</code>, and 1.0
 seconds with <code>safequad2d()</code>. The comparison is different when
 each evaluation is expensive (e.g. when the integrand itself requires a
 simulation or the solution of a differential equation). The cost is then
@@ -1258,8 +1260,166 @@ the total number of evaluations, and the result is flagged when the
 limit is reached.</p>
 <p>On the log scale, the search for the modes needs additional
 evaluations. The integral for the cluster with ten million subjects in
-the previous section needed 1,444 evaluations and took 374
+the previous section needed 1,444 evaluations and took 378
 microseconds.</p>
+</div>
+<div id="comparison-with-routines-in-python-and-octave" class="section level1">
+<h1>Comparison with routines in Python and Octave</h1>
+<p>Python and MATLAB also have general routines for quadrature. We
+compared them with <code>safequad</code> on the 1,740 integrals from
+published families that we described in the section on error estimates.
+In Python, we used <code>quad()</code>, <code>quad_vec()</code>,
+<code>tanhsinh()</code> and <code>cubature()</code> from the package
+SciPy (Virtanen et al., 2020), and <code>quad()</code> from the package
+mpmath. MATLAB was not available to us. We therefore used Octave, a free
+system with a similar language. Its functions <code>quadgk()</code> and
+<code>quad2d()</code> follow the methods of Shampine (2008a, 2008b),
+which are also the references for the functions with these names in
+MATLAB. Octave also has <code>quadcc()</code>, an adaptive form of
+Clenshaw-Curtis quadrature that was developed to be more reliable than
+the usual adaptive routines (Gonnet, 2010).</p>
+<p>Table 6 shows the results. As before, the requested relative error
+was 1e-8. We call a result silently wrong here if the routine reported
+success and the relative error was larger than 1e-6.</p>
+<table>
+<caption><strong>Table 6.</strong> Results for 1,200 integrals in one
+dimension (first seven rows) and 540 integrals in two dimensions (last
+six rows) from published families, with SciPy 1.18.1, mpmath 1.3.0 and
+Octave 11.3.0. The requested relative error was 1e-8. A silently wrong
+result was reported as successful with a relative error larger than
+1e-6. A flagged result came with an error, a warning or a reported error
+above the tolerance. The results are from a separate computation and are
+not computed again in this vignette.</caption>
+<colgroup>
+<col width="37%" />
+<col width="8%" />
+<col width="18%" />
+<col width="10%" />
+<col width="24%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Routine</th>
+<th align="left">System</th>
+<th align="right">Silently wrong</th>
+<th align="right">Flagged</th>
+<th align="right">Median evaluations</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left"><code>safequad1d()</code></td>
+<td align="left">R</td>
+<td align="right">0</td>
+<td align="right">27</td>
+<td align="right">412</td>
+</tr>
+<tr class="even">
+<td align="left"><code>quadcc()</code></td>
+<td align="left">Octave</td>
+<td align="right">2</td>
+<td align="right">138</td>
+<td align="right">495</td>
+</tr>
+<tr class="odd">
+<td align="left"><code>quad_vec()</code></td>
+<td align="left">SciPy</td>
+<td align="right">5</td>
+<td align="right">135</td>
+<td align="right">567</td>
+</tr>
+<tr class="even">
+<td align="left"><code>quadgk()</code></td>
+<td align="left">Octave</td>
+<td align="right">9</td>
+<td align="right">46</td>
+<td align="right">390</td>
+</tr>
+<tr class="odd">
+<td align="left"><code>quad()</code></td>
+<td align="left">SciPy</td>
+<td align="right">13</td>
+<td align="right">37</td>
+<td align="right">357</td>
+</tr>
+<tr class="even">
+<td align="left"><code>tanhsinh()</code></td>
+<td align="left">SciPy</td>
+<td align="right">27</td>
+<td align="right">324</td>
+<td align="right">1,027</td>
+</tr>
+<tr class="odd">
+<td align="left"><code>quad()</code></td>
+<td align="left">mpmath</td>
+<td align="right">74</td>
+<td align="right">595</td>
+<td align="right">427</td>
+</tr>
+<tr class="even">
+<td align="left"><code>safequad2d()</code></td>
+<td align="left">R</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">123,322</td>
+</tr>
+<tr class="odd">
+<td align="left"><code>cubature()</code>, default rule</td>
+<td align="left">SciPy</td>
+<td align="right">1</td>
+<td align="right">99</td>
+<td align="right">85,434</td>
+</tr>
+<tr class="even">
+<td align="left"><code>quad2d()</code></td>
+<td align="left">Octave</td>
+<td align="right">4</td>
+<td align="right">170</td>
+<td align="right">65,700</td>
+</tr>
+<tr class="odd">
+<td align="left"><code>quadgk()</code>, nested</td>
+<td align="left">Octave</td>
+<td align="right">8</td>
+<td align="right">47</td>
+<td align="right">162,000</td>
+</tr>
+<tr class="even">
+<td align="left"><code>quad()</code>, nested</td>
+<td align="left">SciPy</td>
+<td align="right">9</td>
+<td align="right">60</td>
+<td align="right">49,749</td>
+</tr>
+<tr class="odd">
+<td align="left"><code>cubature()</code>, Genz-Malik rule</td>
+<td align="left">SciPy</td>
+<td align="right">36</td>
+<td align="right">216</td>
+<td align="right">312,691</td>
+</tr>
+</tbody>
+</table>
+<p><code>safequad</code> was the only one of these routines without a
+silently wrong result. Among the others, <code>quadcc()</code> in one
+dimension and <code>cubature()</code> with its default rule in two
+dimensions were the most reliable, although they flagged many more
+results than <code>safequad</code>. Most of the silently wrong results
+were for integrands with a jump, a kink or a narrow peak. The functions
+<code>tanhsinh()</code> and <code>quad()</code> from mpmath do not
+divide the range, so they are not intended for such integrands.</p>
+<p>There are some limitations to this comparison. First,
+<code>quad2d()</code> in Octave uses more points in each part of the
+region than the method of Shampine (2008b), so the results of MATLAB can
+be different. Second, the routines of Octave were stopped after 5 to 6
+million evaluations, whereas <code>safequad2d()</code> used more than 6
+million for 14 of the 540 integrals. A higher limit might reduce the
+number of flagged results of the routines of Octave, especially in two
+dimensions. Third, as we mentioned earlier, these families do not test
+for narrow peaks that the rest of the integrand does not reveal.
+Finally, SciPy and MATLAB have routines for more than two dimensions,
+whereas <code>safequad</code> does not. The code and the results are in
+the folder <code>comparisons/python_octave</code> of <a href="https://github.com/rvaradhan/safequad" class="uri">https://github.com/rvaradhan/safequad</a>.</p>
 </div>
 <div id="where-safequad-fails" class="section level1">
 <h1>Where <code>safequad</code> fails</h1>
@@ -1344,6 +1504,9 @@ Computation</em>, 81–94. North-Holland, Amsterdam.</p>
 numerical integration over an N-dimensional rectangular region.
 <em>Journal of Computational and Applied Mathematics</em>
 <strong>6</strong>, 295–302.</p>
+<p>Gonnet, P. (2010). Increasing the reliability of adaptive quadrature
+using explicit interpolants. <em>ACM Transactions on Mathematical
+Software</em> <strong>37</strong>(3), article 26.</p>
 <p>Hahn, T. (2005). Cuba: a library for multidimensional numerical
 integration. <em>Computer Physics Communications</em>
 <strong>168</strong>, 78–95.</p>
@@ -1355,9 +1518,18 @@ Hypercubes</em>. R package, <a href="https://CRAN.R-project.org/package=cubature
 <p>Piessens, R., de Doncker-Kapenga, E., Überhuber, C. W. and Kahaner,
 D. K. (1983). <em>QUADPACK: A Subroutine Package for Automatic
 Integration</em>. Springer, Berlin.</p>
+<p>Shampine, L. F. (2008a). Vectorized adaptive quadrature in MATLAB.
+<em>Journal of Computational and Applied Mathematics</em>
+<strong>211</strong>, 131–140.</p>
+<p>Shampine, L. F. (2008b). MATLAB program for quadrature in 2D.
+<em>Applied Mathematics and Computation</em> <strong>202</strong>,
+266–274.</p>
 <p>Takahasi, H. and Mori, M. (1974). Double exponential formulas for
 numerical integration. <em>Publications of the Research Institute for
 Mathematical Sciences</em> <strong>9</strong>, 721–741.</p>
+<p>Virtanen, P., Gommers, R., Oliphant, T. E., et al. (2020). SciPy 1.0:
+fundamental algorithms for scientific computing in Python. <em>Nature
+Methods</em> <strong>17</strong>, 261–272.</p>
 </div>
 
 

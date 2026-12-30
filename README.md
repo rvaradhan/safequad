@@ -87,6 +87,8 @@ variables, or for integrands that are vectors, we recommend the package
   `source("compare_1d.R")` in that folder reproduces the comparison on 16,400
   one-dimensional integrals that is reported in the vignette. The folder
   `published_families` has a separate test with 1,740 integrals from published families.
+  The folder `python_octave` compares `safequad` with routines in Python and Octave on the
+  same 1,740 integrals.
 
 ## License
 

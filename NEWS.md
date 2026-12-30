@@ -1,3 +1,10 @@
+# safequad 0.10.9
+
+* The vignette has a comparison with routines in Python (SciPy and mpmath) and in Octave,
+  on the 1,740 integrals from published families. The code and the results are in the
+  folder `comparisons/python_octave` of the GitHub repository. The functions of the
+  package are unchanged.
+
 # safequad 0.10.8
 
 * The functions that are used from the package `stats` are imported. The results are the
